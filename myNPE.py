@@ -9,12 +9,14 @@ from sbi.neural_nets import embedding_nets, posterior_nn
 from sbi.utils import BoxUniform
 from torch import nn
 
-from restartNetwork import (    
-    load_posterior_transformer,    
+from test.posterior_test import eval_accuracy_trajectory
+from restartNetwork import (
+    load_posterior_flattened,
+    load_posterior_transformer,
+    save_posterior_flattened,
     save_posterior_transformer,
 )
-from posterior_test import eval_accuracy_trajectory
-from simulator import simulator_trajectory
+from simulator import simulation_rngs, simulator_trajectory
 
 
 def main():
@@ -61,6 +63,18 @@ def main():
         default="linear",
         help="Field type for simulation: 'linear' (default) or 'cancer'",
     )
+    parser.add_argument(
+        "--mfpt-repeats",
+        type=int,
+        default=50,
+        help="Number of walkers simulated per test case to estimate each MFPT",
+    )
+    parser.add_argument(
+        "-o",
+        "--out-csv",
+        default="data/accuracy_results_independent.csv",
+        help="Output CSV for independent synthetic evaluation",
+    )
     args = parser.parse_args()
     
     # Set seed and rng for reproducibility
@@ -104,11 +118,14 @@ def main():
             seed=seed,
         )
 
-    num_simulations = args.n_sim
-    thetas = prior.sample((num_simulations,))
-    print(f"Simulating {num_simulations} trajectories...")
-    x = simulator_trajectory(thetas, sim_cfg=sim_cfg)
-    print("Simulations completed.")
+    sim_cfg["simulation_rng_policy"] = "seedsequence_train_eval_v1"
+    train_rng, eval_rng = simulation_rngs(seed)
+    if not args.load:
+        num_simulations = args.n_sim
+        thetas = prior.sample((num_simulations,))
+        print(f"Simulating {num_simulations} trajectories...")
+        x = simulator_trajectory(thetas, sim_cfg=sim_cfg, rng=train_rng)
+        print("Simulations completed.")
 
     # -----------------------------
     # Architecture selection
@@ -134,7 +151,7 @@ def main():
             trans_cfg = dict(
                 vit=False,
                 feature_space_dim=192,
-                sequence_length=100,
+                sequence_length=x.shape[1],
                 output_dim=8,
                 num_layers=2,
                 num_heads=12,
@@ -151,34 +168,57 @@ def main():
                 z_score_y="independent",
             )
             inference_trans = NPE(prior=prior, density_estimator=density_estimator_trans)
-            posterior = inference_trans.append_simulations(thetas, x).train()
+            trained_flow = inference_trans.append_simulations(thetas, x).train()
+            # Wrap the raw flow so sampling rejects out-of-prior-bound draws and
+            # corrects for leakage, matching load_posterior_transformer's behavior.
+            posterior = inference_trans.build_posterior(trained_flow, sample_with="direct")
             if args.save:
                 flat_len = x.shape[1] * x.shape[2]
                 save_posterior_transformer(
-                    args.save, prior, posterior, embedding_trans, trans_cfg, input_length=flat_len, field_type=args.field_type
+                    args.save,
+                    prior,
+                    trained_flow,
+                    embedding_trans,
+                    trans_cfg,
+                    input_length=flat_len,
+                    field_type=args.field_type,
+                    sim_cfg=sim_cfg,
                 )
         # Evaluation (transformer uses sequences, not flattened)
-        eval_accuracy_trajectory(args.eval_n, sim_cfg, prior, posterior, flatten=False)
+        eval_accuracy_trajectory(
+            args.eval_n, sim_cfg, prior, posterior, out_csv=args.out_csv, flatten=False,
+            mfpt_n_repeats=args.mfpt_repeats, simulation_rng=eval_rng,
+        )
 
     # Basic MAF on flattened XY
     else:
-        if args.load or args.save:
-            Warning("Loading/saving not implemented for basic MAF path.")
-
-        # Flatten XY sequences for MAF
-        xs_xy_flat = x.reshape(x.shape[0], -1)
-
-        density_estimator = posterior_nn(
-            model="maf",
-            z_score_x="independent",
-            z_score_y="independent",
-        )
-        inference = NPE(prior=prior, density_estimator=density_estimator)
-        tmp = inference.append_simulations(thetas, xs_xy_flat).train()
-        posterior = inference.build_posterior(tmp, sample_with="direct")
+        if args.load:
+            posterior = load_posterior_flattened(args.load, prior)
+        else:
+            xs_xy_flat = x.reshape(x.shape[0], -1)
+            density_estimator = posterior_nn(
+                model="maf",
+                z_score_x="independent",
+                z_score_y="independent",
+            )
+            inference = NPE(prior=prior, density_estimator=density_estimator)
+            trained_flow = inference.append_simulations(thetas, xs_xy_flat).train()
+            posterior = inference.build_posterior(trained_flow, sample_with="direct")
+            if args.save:
+                save_posterior_flattened(
+                    args.save,
+                    prior,
+                    trained_flow,
+                    input_length=xs_xy_flat.shape[1],
+                    field_type=args.field_type,
+                    sim_cfg=sim_cfg,
+                )
         
         # Evaluation (basic MAF uses flattened trajectories)
-        eval_accuracy_trajectory(args.eval_n, sim_cfg, prior, posterior, flatten=True)
+        eval_accuracy_trajectory(
+            args.eval_n, sim_cfg, prior, posterior, out_csv=args.out_csv, flatten=True,
+            mfpt_n_repeats=args.mfpt_repeats, simulation_rng=eval_rng,
+        )
 
 
 if __name__ == "__main__":

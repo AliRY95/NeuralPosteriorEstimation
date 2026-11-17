@@ -12,6 +12,76 @@ from sbi.neural_nets import embedding_nets, posterior_nn
 from sbi.utils import BoxUniform
 
 
+def _resolve_checkpoint_path(path: str | Path, pattern: str) -> Path:
+    path = Path(path)
+    if path.is_dir():
+        candidates = sorted(path.glob(pattern))
+        if not candidates:
+            raise FileNotFoundError(f"No checkpoint matching {pattern!r} in {path}")
+        if len(candidates) > 1:
+            print(f"[LOAD] Multiple checkpoints found, using: {candidates[0].name}")
+        return candidates[0]
+    if not path.exists():
+        raise FileNotFoundError(f"Checkpoint not found: {path}")
+    return path
+
+
+def load_posterior_flattened(path: str | Path, prior: BoxUniform):
+    """Load a flattened-trajectory MAF checkpoint."""
+    path = _resolve_checkpoint_path(path, "posterior_flat_*.pt")
+    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+    input_length = checkpoint.get("input_length")
+    if input_length is None:
+        raise KeyError("Flattened checkpoint missing 'input_length'.")
+    builder = posterior_nn(model="maf", z_score_x="independent", z_score_y="independent")
+    batch_x = torch.zeros(2, int(input_length))
+    batch_theta = torch.zeros(2, prior.sample((1,)).shape[-1])
+    density_estimator = builder(batch_theta, batch_x)
+    state_dict = checkpoint.get("flow_state_dict")
+    if state_dict is None:
+        raise KeyError("Flattened checkpoint missing 'flow_state_dict'.")
+    density_estimator.load_state_dict(state_dict, strict=False)
+    inference = NPE(prior=prior, density_estimator=builder)
+    posterior = inference.build_posterior(density_estimator, sample_with="mcmc")
+    print(f"[LOAD] Flattened MAF posterior loaded from {path}")
+    return posterior
+
+
+def save_posterior_flattened(
+    path: str | Path,
+    prior: BoxUniform,
+    density_estimator: torch.nn.Module,
+    input_length: int,
+    field_type: str = "linear",
+    sim_cfg: dict | None = None,
+) -> Path:
+    """Save a flattened-trajectory MAF checkpoint and metadata."""
+    path = Path(path)
+    if path.is_dir() or path.suffix == "":
+        path.mkdir(parents=True, exist_ok=True)
+        path = path / f"posterior_flat_{field_type}.pt"
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    checkpoint = {
+        "flow_state_dict": density_estimator.state_dict(),
+        "theta_min": prior.low.detach().cpu().tolist(),
+        "theta_max": prior.high.detach().cpu().tolist(),
+        "input_length": int(input_length),
+        "model": "maf+flattened",
+        "field_type": field_type,
+        "sim_cfg": sim_cfg,
+    }
+    torch.save(checkpoint, path)
+    with path.with_suffix(".json").open("w") as metadata_file:
+        json.dump(
+            {key: value for key, value in checkpoint.items() if key != "flow_state_dict"},
+            metadata_file,
+            indent=2,
+        )
+    print(f"[SAVE] Flattened MAF posterior saved to {path}")
+    return path
+
+
 def load_posterior_transformer(path: str | Path, prior: BoxUniform):
     """Load transformer-based posterior and embedding from checkpoint.
 
@@ -35,7 +105,9 @@ def load_posterior_transformer(path: str | Path, prior: BoxUniform):
             if candidate.exists():
                 path = candidate
             else:
-                raise FileNotFoundError(f"Directory provided but no posterior checkpoint inside: {path}")
+                raise FileNotFoundError(
+                    f"Directory provided but no posterior checkpoint inside: {path}"
+                )
 
     checkpoint = torch.load(path, map_location="cpu")
 
@@ -86,7 +158,7 @@ def load_posterior_transformer(path: str | Path, prior: BoxUniform):
     state_dict = checkpoint.get("flow_state_dict")
     if state_dict is None:
         raise KeyError("Transformer checkpoint missing 'flow_state_dict'.")
-    needs_prefix = any(not k.startswith("net.") for k in state_dict.keys())
+    needs_prefix = any(not k.startswith("net.") for k in state_dict)
     if needs_prefix:
         state_dict = {("net." + k): v for k, v in state_dict.items()}
     density_estimator.load_state_dict(state_dict, strict=False)
@@ -113,6 +185,7 @@ def save_posterior_transformer(
     trans_cfg: dict,
     input_length: int | None = None,
     field_type: str = "linear",
+    sim_cfg: dict | None = None,
 ) -> Path:
     """Save a transformer-based posterior.
 
@@ -125,6 +198,7 @@ def save_posterior_transformer(
     
     Args:
         field_type: Type of field used for training ("linear" or "cancer")
+        sim_cfg: Simulation config used for training, saved for reproducible evaluation
     """
     path = Path(path)
     if path.is_dir() or path.suffix == "":
@@ -165,6 +239,7 @@ def save_posterior_transformer(
         "model": "maf+transformer",
         "trans_cfg": trans_cfg,
         "field_type": field_type,
+        "sim_cfg": sim_cfg,
     }
     torch.save(checkpoint, path)
     meta_path = path.with_suffix(".json")

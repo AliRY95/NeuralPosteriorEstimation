@@ -54,8 +54,12 @@ Thumbs.db
 # Node / front-end (if added later)
 node_modules/
 
-# Generated figures
-code/plot/
+# Generated figures (retain the directory placeholder)
+/plot/*
+!/plot/.gitkeep
+
+# Raw and processed experimental data
+/experimental_data/
 
 # Model context / debug
 *.prof
