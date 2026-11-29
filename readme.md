@@ -217,15 +217,21 @@ From `code/`, for example:
 ```bash
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python train_multitarget_model.py \
     --n-sim 200000 --n-validation 2000 --workers 4 \
-    --radius-um 80 --device cuda --save NN/multitarget_physical
+    --radius-um 80 --device cuda --feature-mode summary \
+    --sequence-length 50 --save NN/multitarget_summary
 ```
 
-Use `--device cpu` if CUDA is unavailable, or change `--workers`,
-`--max-epochs`, and `--patience` to fit available resources. Simulation is
-CPU-parallel; training uses the chosen device. The metadata records the
-configuration, parameterization, count distribution, and held-out synthetic log probabilities
+Pass `--sequence-length 400` to simulate longer trajectories (`T_max = 399`)
+as in the pre-refactor scripts; summary-mode checkpoints remain 57-dimensional
+and automatically record `sequence_length` and `--density-estimator` (`nsf` by
+default, or `maf`) for inference and validation. Use `--device cpu` if CUDA is
+unavailable, `--feature-mode raw` for the raw
+165-feature representation, or change `--workers`, `--max-epochs`, and
+`--patience` to fit available resources. Simulation is CPU-parallel; training
+uses the chosen device. The metadata records the configuration,
+parameterization, count distribution, and held-out synthetic log probabilities
 by target count. These scores do not establish calibration or experimental
-accuracy. To estimate 90% marginal interval coverage on fresh synthetic
+accuracy. To estimate 90% marginal interval coverage and RMSE on fresh synthetic
 scenes and write a separate report next to the checkpoint:
 
 ```bash
@@ -236,7 +242,7 @@ For a one-target-only RMSE and interval-coverage check, run:
 
 ```bash
 python -m test.validate_multitarget --target-count 1 --scenes 500 \
-    --output NN/multitarget_physical/single_target_validation.json
+    --output NN/multitarget_summary/single_target_validation.json
 ```
 
 To compare the one-target and multi-target checkpoints on shared single-target
@@ -251,9 +257,13 @@ The report is saved to `data/single_target_comparison.json`. It uses
 experimental-derived initial-distance samples but simulated parameters and
 trajectories; it is not an experimental accuracy estimate.
 
-The input is 50 NK positions and normalized times, followed by five
-distance-sorted target `(x, y, presence)` slots; coordinates are relative to
-the initial NK position. Time is resampled to 50 points over each observation.
+With `--feature-mode summary` (the default), the input is 57 rotation-,
+translation-, and target-order-invariant summary statistics covering step
+speeds, turning angles, path tortuosity, target proximity, and chemotactic
+turn/alignment statistics evaluated at four reference decay lengths. With
+`--feature-mode raw`, the input is 50 NK positions and normalized times,
+followed by five distance-sorted target `(x, y, presence)` slots. Time is
+resampled to 50 points over each observation.
 The simulation runs from 0 to 49 time units, so `s` is distance per simulation
 time unit, not automatically a speed per second. Variable experimental
 durations require further calibration. The checkpoint expects known target
@@ -282,9 +292,10 @@ python -m exp_postprocessing.infer_multitarget_trajectory \
 The trajectory may use `time_s` instead of `frame`. Supply 1–5 targets within
 the checkpoint's training radius of the initial NK position. Multi-target and
 legacy single-target checkpoints require their respective inference scripts.
-The prior multi-target checkpoint in `NN/multitarget/` uses `direct` field
-coefficients and `legacy` turning; it is not interchangeable with the new
-physical-length model. The simulator normalizes the gradient when choosing
+The prior multi-target checkpoints in `NN/multitarget/` and
+`NN/multitarget_physical/` use raw coordinates (and `direct` coefficients /
+`legacy` turning for `NN/multitarget/`); they are not interchangeable with
+the summary-statistic model in `NN/multitarget_summary/`. The simulator normalizes the gradient when choosing
 the preferred direction, and its gradient-dependent speed effect can be very
 small. A decay length may therefore remain hard to identify even with the
 correct units. More training alone does not establish identifiability or

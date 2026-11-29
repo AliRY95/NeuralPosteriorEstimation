@@ -1,0 +1,60 @@
+{
+  "theta_min": [
+    1.0,
+    0.10000000149011612,
+    1.0,
+    0.009999999776482582
+  ],
+  "theta_max": [
+    4.0,
+    0.30000001192092896,
+    80.0,
+    3.0
+  ],
+  "input_length": 57,
+  "model": "maf+flattened",
+  "field_type": "multi_target_cancer",
+  "sim_cfg": {
+    "field_type": "cancer",
+    "target_L_mode": "physical_length",
+    "turn_bias_mode": "wrapped",
+    "target_Q": 0.01,
+    "lambda_": 1.0,
+    "T_max": 49,
+    "initial_position": [
+      0.0,
+      0.0
+    ],
+    "initial_heading": "uniform_0_2pi",
+    "target_placement": "uniform_area_disk_centered_at_initial_nk",
+    "target_radius_um": 80.0,
+    "target_count_min": 1,
+    "target_count_max": 5,
+    "target_counts_training": {
+      "1": 40000,
+      "2": 40000,
+      "3": 40000,
+      "4": 40000,
+      "5": 40000
+    },
+    "feature_mode": "summary",
+    "input_schema": "multitarget_summary_v1",
+    "n_simulations": 200000,
+    "seed": 123,
+    "max_epochs": 30,
+    "patience": 5,
+    "batch_size": 512,
+    "device": "cuda",
+    "heldout": {
+      "n_validation": 2000,
+      "mean_log_probability": 0.17588565301895143,
+      "mean_log_probability_by_count": {
+        "1": 0.25529666244983673,
+        "2": 0.19944327533245088,
+        "3": 0.2954081058502197,
+        "4": 0.14212174117565154,
+        "5": -0.012841519713401795
+      }
+    }
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "scenes_per_setting": 500,
+  "seed": 20261116,
+  "description": "One-target synthetic scenes with prior draws. Legacy geometry uses experimental starting distances and initial heading 0.",
+  "legacy_training_input": {
+    "rmse": {
+      "kappa": 0.7938908338546753,
+      "d_tau": 0.05754811316728592,
+      "target_L": 23.46097183227539,
+      "s": 0.3053723871707916
+    },
+    "coverage_90": {
+      "kappa": 0.788,
+      "d_tau": 0.732,
+      "target_L": 0.77,
+      "s": 0.852
+    },
+    "median_acceptance": 0.765625,
+    "mcmc_fallback_scenes": 0
+  },
+  "legacy_inference_input": {
+    "rmse": {
+      "kappa": 0.7952334880828857,
+      "d_tau": 0.05726001039147377,
+      "target_L": 23.392921447753906,
+      "s": 0.3235647976398468
+    },
+    "coverage_90": {
+      "kappa": 0.78,
+      "d_tau": 0.742,
+      "target_L": 0.762,
+      "s": 0.818
+    },
+    "median_acceptance": 0.765625,
+    "mcmc_fallback_scenes": 1
+  },
+  "multi_same_scenes": {
+    "rmse": {
+      "kappa": 0.7643261551856995,
+      "d_tau": 0.05720224976539612,
+      "target_L": 23.424976348876953,
+      "s": 0.1258605718612671
+    },
+    "coverage_90": {
+      "kappa": 0.82,
+      "d_tau": 0.784,
+      "target_L": 0.772,
+      "s": 0.82
+    },
+    "median_acceptance": 0.822265625,
+    "mcmc_fallback_scenes": 0
+  },
+  "multi_same_scenes_rotated": {
+    "rmse": {
+      "kappa": 0.826720118522644,
+      "d_tau": 0.05752908065915108,
+      "target_L": 23.346858978271484,
+      "s": 0.12302912771701813
+    },
+    "coverage_90": {
+      "kappa": 0.792,
+      "d_tau": 0.8,
+      "target_L": 0.762,
+      "s": 0.826
+    },
+    "median_acceptance": 0.8271484375,
+    "mcmc_fallback_scenes": 0
+  },
+  "multi_training_distribution": {
+    "rmse": {
+      "kappa": 0.7577478289604187,
+      "d_tau": 0.05353492125868797,
+      "target_L": 22.58815574645996,
+      "s": 0.10984624177217484
+    },
+    "coverage_90": {
+      "kappa": 0.838,
+      "d_tau": 0.826,
+      "target_L": 0.784,
+      "s": 0.864
+    },
+    "median_acceptance": 0.828125,
+    "mcmc_fallback_scenes": 0
+  },
+  "legacy_geometry_prior_midpoint_rmse": {
+    "kappa": 0.8741381193787339,
+    "d_tau": 0.05864050934167714,
+    "target_L": 23.31276706372152,
+    "s": 0.8857323520083586
+  },
+  "multi_distribution_prior_midpoint_rmse": {
+    "kappa": 0.8829734967510362,
+    "d_tau": 0.057055269880894786,
+    "target_L": 22.58337061017709,
+    "s": 0.8570584710762033
+  }
+}

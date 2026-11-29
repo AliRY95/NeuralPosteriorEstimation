@@ -1,0 +1,29 @@
+{
+  "theta_min": [
+    1.0,
+    0.10000000149011612,
+    1.0,
+    0.009999999776482582
+  ],
+  "theta_max": [
+    4.0,
+    0.30000001192092896,
+    80.0,
+    0.5
+  ],
+  "input_length": 150,
+  "model": "maf+flattened",
+  "field_type": "experimental_cancer",
+  "sim_cfg": {
+    "N_pop": 1,
+    "T_max": 50.0,
+    "field_type": "cancer",
+    "target_L_mode": "direct",
+    "target_Q": 0.01,
+    "target_x0": 0.0,
+    "target_y0": 0.0,
+    "lambda_": 1.0,
+    "theta_init": 0.0,
+    "seed": 123
+  }
+}

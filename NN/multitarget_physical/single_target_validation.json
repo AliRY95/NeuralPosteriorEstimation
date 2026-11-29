@@ -1,0 +1,44 @@
+{
+  "checkpoint": "NN/multitarget_physical/posterior_flat_multi_target_cancer.pt",
+  "method": "90% marginal intervals from prior-rejected independent flow draws",
+  "scenes": 500,
+  "draws_per_scene": 512,
+  "target_count": 1,
+  "seed": 3000999,
+  "accepted_min": 205,
+  "accepted_median": 414.0,
+  "rmse": {
+    "kappa": 0.7644371390342712,
+    "d_tau": 0.05557074770331383,
+    "target_L": 22.8356990814209,
+    "s": 0.12931206822395325
+  },
+  "prior_midpoint_rmse": {
+    "kappa": 0.8674441576004028,
+    "d_tau": 0.057031165808439255,
+    "target_L": 22.802541732788086,
+    "s": 0.8532848954200745
+  },
+  "rmse_by_target_count": {
+    "1": {
+      "kappa": 0.7644371390342712,
+      "d_tau": 0.05557074770331383,
+      "target_L": 22.8356990814209,
+      "s": 0.12931206822395325
+    }
+  },
+  "coverage": {
+    "kappa": 0.854,
+    "d_tau": 0.784,
+    "target_L": 0.768,
+    "s": 0.92
+  },
+  "coverage_by_target_count": {
+    "1": {
+      "kappa": 0.854,
+      "d_tau": 0.784,
+      "target_L": 0.768,
+      "s": 0.92
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "theta_min": [
+    1.0,
+    0.009999999776482582
+  ],
+  "theta_max": [
+    8.0,
+    0.15000000596046448
+  ],
+  "input_length": 300,
+  "model": "maf+transformer",
+  "trans_cfg": {
+    "vit": false,
+    "feature_space_dim": 192,
+    "sequence_length": 100,
+    "output_dim": 8,
+    "num_layers": 2,
+    "num_heads": 12,
+    "head_dim": 16,
+    "d_model": 192
+  }
+}
