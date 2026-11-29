@@ -1,0 +1,432 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\newtheorem{proposition}{Proposition}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\title{Methodology: simulation-based inference of NK-cell chemotaxis, and a Cramér--Rao analysis of what the data can determine}
+\author{Project team (to be completed)}
+\date{Draft, 29 November 2026}
+
+\newcommand{\wrap}{\operatorname{wrap}}
+\newcommand{\VM}{\mathrm{VM}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\A}{A}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We describe the data, the forward model and the inference pipeline used to estimate four parameters of a chemotactic
+random walk from time-lapse imaging of natural killer (NK) cells near target cells. The walk is a correlated random walk
+with von Mises turning, biased towards the gradient of a screened Coulomb (Bessel-kernel) field emitted by stationary
+targets. Parameters are inferred by neural posterior estimation (NPE) with the \texttt{sbi} package. We then ask what
+the data can determine at all. For one target, the decay length enters the likelihood only through an adaptive-speed
+factor that is constant to about $10^{-4}$, so it is practically unidentifiable from the turning process. We give the
+structure of the Fisher information of the turning process in closed form, and we estimate the Fisher information of the 57 summary
+statistics that the posterior actually uses. Section~\ref{sec:numerics} compares these bounds with the validation RMSE.
+\end{abstract}
+
+\section{Scope and status}
+This document records the methods as implemented in the repository \texttt{code/} (branch \texttt{Refactor}) on
+29 November 2026. Sections~\ref{sec:data}--\ref{sec:inference} describe the pipeline. Section~\ref{sec:results}
+summarises the validation results already on disk. Sections~\ref{sec:crb}--\ref{sec:limits} contain the
+Cramér--Rao analysis: the Fisher information of our model, a numerical benchmark, and what the bounds do and do not
+show. Numbers are taken from the files named in the text. Numbers marked \emph{preliminary} come from one run of
+\texttt{manuscript/crb\_analysis.py}, with the settings listed in Section~\ref{sec:numerics}.
+
+\section{Data and experimental pipeline}
+\label{sec:data}
+
+\subsection{Recordings}
+Three Nikon ND2 time-lapse recordings (Donor 1, ``No Treatment'' condition) are used. Each stack has $101$ frames, four
+channels (Cy5, Cy3, GFP, brightfield) and $512\times512$ pixels. The frame interval is about $180\,\mathrm{s}$. The pixel
+size of $0.8\,\mu\mathrm{m}$ is inferred from the exported coordinates, where $x_\mu\mathrm{m}=0.8\,x_\mathrm{px}$.
+
+\subsection{Detection and tracking}
+Each frame is smoothed with a Gaussian of standard deviation $1.2$\,px and thresholded at its median plus $4$ robust
+standard deviations (median absolute deviation, floor $1$). Connected components of area $8$--$2000$\,px are kept, and
+their centres of mass are the detections. Detections are linked frame to frame by greedy nearest-neighbour matching,
+with a maximum distance of $40$\,px and a maximum gap of one frame. Tracks shorter than five frames are dropped
+(\texttt{exp\_postprocessing/experimental\_trajectories.py}).
+
+\subsection{Cell-type labels}
+The files carry no NK or target label. The half of the tracks with the highest mobility (in $\mu$m per frame) is labelled
+NK and the rest target. This is a working assumption. Every downstream result depends on it, and nothing in the data
+validates it.
+
+\subsection{Pairs and coordinates}
+A pair is one NK track and one target track that share at least $20$ frames. The NK must stay within $20\,\mu$m of the
+target for at least $80\%$ of shared frames, with no second target within $20\,\mu$m for at least $80\%$ of them, and with
+the same nearest target for at least $80\%$ of them. Pairs are one-to-one. Only the first recording was paired, which gives
+$11$ pairs. For the fixed-target model, each NK track is translated so that its target sits at $(1.0001,1.0001)$ and rotated
+so that its initial bearing from the target is a chosen angle. For the experimental model, each track is re-centred on the
+target at the origin, rotated so that the NK starts on the negative $x$-axis at its observed distance $d_0$, and resampled to
+$50$ frames on normalised time.
+
+\section{Forward model}
+\label{sec:model}
+
+\subsection{Chemoattractant field}
+Let $x_i$ and $Q_i$ be the positions and strengths of $n\in\{1,\dots,5\}$ stationary targets. The concentration is
+\begin{equation}
+C(x)=\sum_{i=1}^{n}\frac{Q_i}{2\pi}\,K_0\!\Bigl(\frac{r_i}{L}\Bigr),\qquad r_i=\lVert x-x_i\rVert,
+\label{eq:field}
+\end{equation}
+where $L$ is the decay length. The simulator also supports two other parameterisations, but all multi-target checkpoints use
+$L$. Its gradient follows from $\dd K_0(z)/\dd z=-K_1(z)$:
+\begin{equation}
+\nabla C(x)=-\frac{1}{2\pi L}\sum_{i=1}^{n}Q_i\,K_1\!\Bigl(\frac{r_i}{L}\Bigr)\,\frac{x-x_i}{r_i}.
+\label{eq:grad}
+\end{equation}
+The preferred heading is the direction of this gradient,
+\begin{equation}
+\psi(x)=\arg\nabla C(x)=\arg\sum_{i}w_i\,u_i(x),\qquad w_i=Q_iK_1(r_i/L),\quad u_i(x)=\frac{x_i-x}{r_i},
+\label{eq:psi}
+\end{equation}
+so $\psi$ points towards the targets, weighted by $w_i$.
+
+\subsection{Walk}
+The NK cell starts at $x_0$ with heading $h_0$. For $k=1,2,\dots$ the simulator draws a waiting time and a turn, then moves:
+\begin{align}
+\dd t_k&\sim\mathrm{Exp}(\lambda),\qquad \lambda=1,\label{eq:dt}\\
+\mu_k&=-d_\tau\,\wrap\bigl(h_{k-1}-\psi(x_{k-1})\bigr),\label{eq:mu}\\
+\Delta_k&\sim\VM(\mu_k,\kappa),\qquad h_k=h_{k-1}+\Delta_k,\label{eq:turn}\\
+x_k&=x_{k-1}+s\,f(x_{k-1})\,\dd t_k\,(\cos h_k,\sin h_k),\label{eq:move}
+\end{align}
+where $\wrap(\cdot)$ maps an angle to $(-\pi,\pi]$, and the adaptive-speed factor is
+\begin{equation}
+f(x)=\begin{cases}\exp\!\bigl(-\lVert\nabla C(x)\rVert/G\bigr), & \lVert\nabla C(x)\rVert\le G,\\ 0, & \text{otherwise},\end{cases}
+\qquad G=\frac{\max_i Q_i\,K_1(\varepsilon)}{2\pi L},\quad \varepsilon=10^{-4}.
+\label{eq:speed}
+\end{equation}
+The von Mises density is $\VM(\Delta\mid\mu,\kappa)=\exp\{\kappa\cos(\Delta-\mu)\}/(2\pi I_0(\kappa))$. The walk stops once the
+elapsed time exceeds $T$. In the trained configurations $T=49$ (multi-target) or $T=50$ (experimental).
+
+Two identities follow from \eqref{eq:grad}--\eqref{eq:speed} and are used below. First, the speed ratio does not depend
+on $Q$ or on the prefactor $1/(2\pi L)$:
+\begin{equation}
+\frac{\lVert\nabla C(x)\rVert}{G}=\frac{\bigl\lVert\sum_i Q_iK_1(r_i/L)\,u_i(x)\bigr\rVert}{\max_iQ_i\,K_1(\varepsilon)}.
+\label{eq:ratio}
+\end{equation}
+Second, for one target $f(x)=\exp\{-K_1(r/L)/K_1(\varepsilon)\}$. The walker freezes only inside the radius $r<\varepsilon L$.
+Since $K_1(z)\le0.61$ for $z\ge1$ and $K_1(\varepsilon)\approx10^{4}$, the speed differs from $s$ by less than
+$10^{-4}\times0.61<10^{-4}$ wherever $r\ge L$.
+
+\subsection{Parameters and priors}
+\begin{table}[h]
+\centering
+\begin{tabular}{llll}
+\toprule
+Parameter & Meaning & Prior (uniform) & Prior SD $=(b-a)/\sqrt{12}$\\
+\midrule
+$\kappa$ & concentration of the turning distribution & $[1,4]$ & $0.866$\\
+$d_\tau$ & chemotactic sensitivity (pull of the mean turn) & $[0.1,0.3]$ & $0.0577$\\
+$L$ & decay length of the field (simulator units) & $[1,80]$ & $22.8$\\
+$s$ & speed (distance per unit of simulated time) & $[0.01,3]$ & $0.863$\\
+\bottomrule
+\end{tabular}
+\caption{Parameters and priors of the multi-target model. The prior SD is the reference scale for every RMSE.}
+\label{tab:params}
+\end{table}
+
+\section{Inference: neural posterior estimation}
+\label{sec:inference}
+We use \texttt{sbi} (version $0.25.0$) with \texttt{NPE} and either a masked autoregressive flow (MAF) or a neural spline
+flow (NSF) density estimator, with independent z-scoring of inputs and parameters. Training uses $N$ simulated scenes drawn
+from the prior of Table~\ref{tab:params}, with $1$--$5$ targets placed uniformly by area within $80$ units of the NK start.
+Each scene gives one observation. The default encoding is the $57$-dimensional summary vector below. The alternative is the
+raw $165$-dimensional vector: positions at $50$ integer times, followed by five distance-sorted target slots (position and
+presence). Training uses batch size $512$, early stopping with patience $5$, and at most $25$ epochs (script defaults). The
+reported checkpoint used MAF with $200\,000$ scenes and $30$ epochs.
+
+\subsection{Summary statistics}
+The summary vector has $57$ entries, computed in \texttt{multitarget\_model.py} (\texttt{encode\_summary}). They are invariant
+to rotation and translation, and to the order of the targets, except for the target count and the two nearest-target distances,
+which are included explicitly. The entries are: $10$ turning statistics (mean and weighted cosine of successive turns, their
+spread, lagged cosines for lags $2$ and $3$, fractions of nearly straight and sharp turns, and the same quantities restricted
+to fast steps); $5$ turn-angle quantiles; $3$ step-speed statistics and $8$ step-speed quantiles; $3$ path statistics (total
+length, net displacement, tortuosity); $8$ target-proximity statistics; and $20$ chemotaxis statistics. The last group uses the
+preferred direction computed at four reference decay lengths $\{2,8,25,70\}$, and gives five values per length: the mean cosine
+of the alignment between heading and preferred direction (over the whole track and over its second half), a regression slope
+and correlation of the turn on the alignment, and the gain in cosine from turning.
+
+\subsection{Validation}
+Validation uses $500$ fresh scenes and $512$ prior-rejected posterior draws per scene. The reported RMSE is the root-mean-square
+error of the posterior mean against the truth, and the coverage is the fraction of truths inside the central $90\%$ interval of
+the same draws (\texttt{test/validate\_multitarget.py}). The baseline "prior-midpoint RMSE" is the RMSE of always guessing the midpoint
+of the prior, which equals the prior SD.
+
+\section{Validation results already on disk}
+\label{sec:results}
+The validation file \texttt{NN/multitarget\_summary/posterior\_flat\_multi\_target\_cancer.validation.json} reports, for
+$500$ scenes and $512$ prior-rejected posterior draws per scene:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Parameter & RMSE & Prior SD & RMSE / prior SD & 90\% coverage\\
+\midrule
+$\kappa$ & $0.475$ & $0.866$ & $0.55$ & $0.86$\\
+$d_\tau$ & $0.0501$ & $0.0577$ & $0.87$ & $0.80$\\
+$L$ & $22.8$ & $22.8$ & $1.00$ & $0.76$\\
+$s$ & $0.00626$ & $0.863$ & $0.007$ & $0.96$\\
+\bottomrule
+\end{tabular}
+\caption{Validation of the multi-target summary posterior (500 scenes). Coverage is the fraction of true values inside the central 90\% interval.}
+\label{tab:val}
+\end{table}
+
+Coverage of $L$ is $0.67$, $0.77$, $0.82$, $0.73$ and $0.82$ for $1$ to $5$ targets, with roughly $100$ scenes per count, so each
+figure has a standard error of about $0.03$ to $0.04$. Coverage of $d_\tau$ is $0.80$ overall. The nominal $90\%$ is therefore not reached
+for $L$ and $d_\tau$, while $s$ is over-covered. The one-target validation run in the same file gives the same pattern. In words:
+$s$ is recovered almost exactly, $\kappa$ to about half of its prior spread, $d_\tau$ only slightly better than the prior, and
+$L$ no better than always guessing the prior mean.
+
+A second checkpoint, trained on $400$-step walks (\texttt{NN/multitarget\_summary\_400}), does much better: RMSE $0.201$ for
+$\kappa$, $0.0279$ for $d_\tau$, $20.9$ for $L$ and $0.0036$ for $s$, with coverage $0.88$, $0.90$, $0.89$ and $0.95$. For
+comparison, the raw $165$-dimensional input at $50$ steps is far worse than the summaries for $\kappa$ ($0.78$) and $s$ ($0.12$).
+Longer walks, which contain more turns, help much more than the choice of encoder.
+
+\section{Cramér--Rao analysis}
+\label{sec:crb}
+
+\subsection{The bound}
+Let the data $Y$ have density $p(y\mid\theta)$ with $\theta\in\mathbb{R}^{m}$. The score is $\sigma(\theta)=\nabla_\theta\log p(Y\mid\theta)$,
+which has mean zero under regularity. The Fisher information is $\mathcal{I}(\theta)=\E[\sigma\sigma^{\top}]$. For any unbiased
+estimator $\hat\theta(Y)$, the Cramér--Rao inequality states
+\begin{equation}
+\Cov_\theta\bigl(\hat\theta\bigr)\succeq\mathcal{I}(\theta)^{-1},
+\qquad\text{so}\qquad \operatorname{Var}(\hat\theta_i)\ge\bigl[\mathcal{I}(\theta)^{-1}\bigr]_{ii}.
+\end{equation}
+For an estimator with bias $b(\theta)$ and $B=\partial(\theta+b)/\partial\theta$, the same argument gives $\Cov\succeq B\mathcal{I}^{-1}B^{\top}$.
+Information is additive over independent observations, and the bound depends on the observation model, not on the estimator.
+
+Posterior means are not unbiased, so the relevant benchmark is Bayesian. The van Trees (Bayesian Cramér--Rao) inequality gives
+\begin{equation}
+\E\bigl[(\hat\theta-\theta)(\hat\theta-\theta)^{\top}\bigr]\succeq\bigl(\E_\pi[\mathcal{I}(\theta)]+\mathcal{J}_\pi\bigr)^{-1},
+\qquad \mathcal{J}_\pi=\E\bigl[(\partial_\theta\log\pi)^2\bigr],
+\end{equation}
+where $\pi$ is the prior. For a uniform prior $\mathcal{J}_\pi$ is infinite, so we use a smooth surrogate with the same variance,
+$\mathcal{J}_\pi=1/\mathrm{SD}^2$. The resulting number is a heuristic, not a rigorous bound. In what follows ``Bayes surrogate''
+refers to this.
+
+\subsection{The observation model}
+The cleanest observation of the walk is its turning record: the inter-turn times $\dd t_k$ and the turn angles $\Delta_k$.
+Positions are then functions of this record and of $\theta$, and $h_0$ is known. Let $K$ be the number of turns before $T$.
+$K$ is a stopping time of the $\dd t_k$, which do not depend on $\theta$, so the likelihood is well defined. Using
+\eqref{eq:dt}--\eqref{eq:move}, the log-likelihood is, up to terms that do not depend on $\theta$,
+\begin{equation}
+\ell(\theta)=\sum_{k=1}^{K}\Bigl[\kappa\cos\bigl(\Delta_k-\mu_k(\theta)\bigr)-\log\bigl(2\pi I_0(\kappa)\bigr)\Bigr].
+\label{eq:loglik}
+\end{equation}
+The NPE does not see this record. It sees positions at $50$ integer times. So the turning record is an idealised observation, and
+its bound is a reference point, not a bound on the NPE itself (see Section~\ref{sec:limits}).
+
+\subsection{Fisher information of the turning record}
+Write $e_k=\Delta_k-\mu_k$, $A(\kappa)=I_1(\kappa)/I_0(\kappa)$ and $V(\kappa)=1-A(\kappa)/\kappa-A(\kappa)^2$. For a parameter
+$a\in\{d_\tau,L,s\}$ define $\partial_a\mu_k$. From \eqref{eq:mu},
+\begin{equation}
+\partial_{d_\tau}\mu_k=-\delta_k,\qquad \partial_{L}\mu_k=d_\tau\,\partial_L\psi(x_{k-1}),\qquad
+\partial_{s}\mu_k=d_\tau\,\partial_s\psi(x_{k-1}),
+\qquad \delta_k=\wrap\bigl(h_{k-1}-\psi(x_{k-1})\bigr).
+\end{equation}
+Here $\partial_s\psi$ is nonzero only through the positions, because $x_{k-1}$ depends on $s$ through \eqref{eq:move}.
+
+\begin{proposition}[Structure of the Fisher information]
+\label{prop:fisher}
+The per-turn scores of \eqref{eq:loglik} form a martingale difference sequence. Their Fisher information is
+\begin{align}
+\mathcal{I}_{\kappa\kappa}&=\E[K]\,V(\kappa),\\
+\mathcal{I}_{\kappa a}&=0\qquad (a\in\{d_\tau,L,s\}),\\
+\mathcal{I}_{ab}&=\kappa\,A(\kappa)\,\E\Bigl[\sum_{k=1}^{K}\partial_a\mu_k\,\partial_b\mu_k\Bigr]\qquad (a,b\in\{d_\tau,L,s\}).
+\end{align}
+So $\kappa$ is information-orthogonal to all other parameters, and the other three form a block with entries $\kappa A\,\E[\sum_k\partial_a\mu_k\partial_b\mu_k]$.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+Given the past, $e_k$ is symmetric about zero. The von Mises identities are $\E[\cos e]=A$,
+$\E[\sin e]=0$, $\E[\cos e\sin e]=0$, and, using $I_2=I_0-(2/\kappa)I_1$,
+$\E[\sin^2 e]=(1-A_2)/2=A/\kappa$ with $A_2=I_2/I_0$. The $\kappa$-score of one turn is $\cos e-A$, with variance $V(\kappa)$
+and mean zero. The score for a parameter entering through $\mu$ is $\kappa\sin(e)\,\partial_a\mu$, whose second moment is
+$\kappa^2\,(A/\kappa)\,\partial_a\mu\,\partial_b\mu=\kappa A\,\partial_a\mu\,\partial_b\mu$. The cross term between the $\kappa$-score and
+the $\mu$-score is $\E[(\cos e-A)\sin e]=0$. Conditioning on the past gives the martingale structure. Summing over the
+random number $K$ of turns gives $\E[K]\,V(\kappa)$.
+\end{proof}
+
+With $\E[K]\approx 49$ turns per walk, the unbiased bound on $\kappa$ alone is $0.240$, $0.433$ and $0.729$ at $\kappa=1$, $2.5$ and $4$.
+The bound for $\kappa$ does not depend on $d_\tau$, $L$ or $s$, because of the orthogonality in the proposition.
+
+\subsection{One target: the decay length is practically unidentifiable}
+\label{sec:oneTarget}
+\begin{proposition}[Single target]
+\label{prop:single}
+For one target, $\psi(x)=\arg(x_0-x)$ does not depend on $L$. Hence $\partial_L\psi=0$ at fixed positions, and
+$\mathcal{I}_{LL}$ is produced only by the dependence of $x_{k-1}$ on $L$ through the speed factor $f$. The derivative of $f$ is
+\begin{equation}
+\partial_L\log f(x)=-\frac{r}{L^{2}K_1(\varepsilon)}\Bigl[K_0(z)+\frac{K_1(z)}{z}\Bigr],\qquad z=\frac{r}{L},
+\label{eq:dlogf}
+\end{equation}
+which at $r=L=10$ is about $10^{-5}$ per unit length. The effect on positions is of the same relative order. The numerical turning-record entry for $L$ is zero to the precision of the finite differences, and an order-of-magnitude estimate gives $\mathcal{I}_{LL}$ of order
+$10^{-9}$ per walk. Equivalently, the Cramér--Rao bound for $L$ exceeds the prior range $[1,80]$ by many orders of magnitude.
+\end{proposition}
+
+The consequence is the following. If the likelihood did not depend on $L$ at all, the posterior would equal the prior and the
+best possible mean-square error would be the prior variance. Here the dependence is nonzero but of relative size $10^{-5}$.
+The best achievable RMSE for $L$ on one-target scenes is therefore the prior SD, $22.8$, up to this negligible term.
+
+\subsection{Several targets: the decay length acts through the direction}
+With $n\ge2$ targets, $\psi$ depends on $L$ through the relative weights $Q_iK_1(r_i/L)$. Using
+$\partial_LK_1(r/L)=(r/L^2)\,[K_0(z)+K_1(z)/z]$,
+\begin{equation}
+\partial_L\psi(x)=\frac{V_x\,\partial_LV_y-V_y\,\partial_LV_x}{|V|^2},\qquad
+V(x)=\sum_iK_1(r_i/L)\,u_i(x),\qquad \partial_LV=\sum_i\frac{r_i}{L^2}\Bigl[K_0(z_i)+\frac{K_1(z_i)}{z_i}\Bigr]u_i(x).
+\end{equation}
+Information about $L$ therefore exists, but it is carried by the turning angles, and each turn informs $\psi$ only weakly when $d_\tau$ is
+small. Section~\ref{sec:numerics} quantifies this.
+
+\subsection{Information carried by the summary statistics}
+The NPE posterior depends on the data only through the $57$-dimensional summary $S$. Let $\mu_S(\theta)$ and $\Sigma$ be its mean and covariance.
+A Gaussian approximation with a $\theta$-independent covariance gives the Fisher information
+\begin{equation}
+\mathcal{I}_S\approx J^{\top}\Sigma^{-1}J,\qquad J=\frac{\partial\mu_S}{\partial\theta}.
+\end{equation}
+This is the information the NPE can use, under the approximation. The term that comes from the dependence of $\Sigma$ on $\theta$ is
+omitted, so the approximation is rough. Section~\ref{sec:numerics} describes the estimator: $J$ is a central difference with common
+random numbers (the same walk seeds at every parameter point), and $\Sigma$ is the sample covariance at the truth.
+
+\subsection{Which bound applies to which number}
+Three statements should be kept separate. (i) A bound on unbiased estimators applies to the variance of an estimator that is
+unbiased. It is not a bound on the RMSE of a posterior mean. (ii) The Bayes-surrogate bound applies to the RMSE of posterior means, in
+the heuristic sense of the surrogate prior. (iii) "At the limit of this approach" means that the observed RMSE is close to the
+bound that is relevant for that parameter, under the stated observation model.
+
+\section{Numerical benchmark}
+\label{sec:numerics}
+The script \texttt{manuscript/crb\_analysis.py} computes both kinds of bound for scenes drawn as in training. The numbers in this section are \emph{preliminary}. Its settings are:
+$40$ scenes ($8$ for each of $1$ to $5$ targets), with the truth $\theta_0$ drawn uniformly from the prior box; $9$ parameter points
+per scene ($\theta_0$ and $\theta_0\pm$ one step in each coordinate); $800$ walks per point, with the same seeds at every point; a step of
+$0.05$ prior SD for $d_\tau$, $L$ and $s$, and $0.25$ for $\kappa$ (the von Mises sampler uses a $\kappa$-dependent number of random
+numbers, so common random numbers are weaker for $\kappa$); the covariance $\Sigma$ is the sample covariance at $\theta_0$, with
+constant features dropped and a pseudo-inverse with relative cutoff $10^{-10}$; and the turning-record benchmark uses $200$ walks
+per scene at $\theta_0$, with $L$ treated as unknown and $s$ excluded. Per-scene standard deviations are combined as root-mean-square
+values over scenes, which is the convention of the RMSE.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrrrrr}
+\toprule
+Parameter & Prior SD & NPE RMSE & Turn, unbiased & Turn, Bayes & Summary, unbiased & Summary, Bayes\\
+\midrule
+$\kappa$ & $0.866$ & $0.475$ & $0.485$ & $0.409$ & $0.561$ & $0.450$\\
+$d_\tau$ & $0.0577$ & $0.0501$ & $0.081$ & not computed & $0.0577$ & $0.0378$\\
+$L$ & $22.8$ & $22.8$ & $\infty$ (median $394$) & not computed & $9120$ & $19.7$\\
+$s$ & $0.863$ & $0.00626$ & not computed & not computed & $0.023$ & $0.00077$\\
+\bottomrule
+\end{tabular}
+\caption{Benchmark versus validation RMSE, all $40$ scenes. The turning-record column for $L$ is numerically infinite for one-target scenes
+(the direction does not depend on $L$), and its median over scenes is $394$. The summary column for $s$ is unstable; see the text.}
+\label{tab:bench}
+\end{table}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrrrrr}
+\toprule
+Targets & $\kappa$ NPE & $\kappa$ turn Bayes & $d_\tau$ NPE & $d_\tau$ summary Bayes & $L$ NPE & $L$ summary Bayes\\
+\midrule
+$1$ & $0.463$ & $0.387$ & $0.0487$ & $0.0454$ & $24.1$ & $22.2$\\
+$2$ & $0.423$ & $0.425$ & $0.0521$ & $0.0402$ & $22.2$ & $19.9$\\
+$3$ & $0.519$ & $0.348$ & $0.0524$ & $0.0368$ & $21.4$ & $20.5$\\
+$4$ & $0.503$ & $0.452$ & $0.0487$ & $0.0322$ & $23.9$ & $18.0$\\
+$5$ & $0.461$ & $0.423$ & $0.0487$ & $0.0330$ & $22.1$ & $17.5$\\
+\bottomrule
+\end{tabular}
+\caption{Validation RMSE of the NPE against the Bayes-surrogate bounds, by number of targets (8 scenes per row). The validation RMSE per
+count comes from the 500-scene validation file. The benchmark values come from the 8 scenes of the same count.}
+\label{tab:count}
+\end{table}
+
+Three details of these numbers matter. First, the $\kappa$ entry of the turning-record bound is exactly the closed form
+$1/\sqrt{\E[K]V(\kappa)}$, since $\kappa$ is orthogonal to the other parameters; the numerical block inverse reproduces it to all
+printed digits in every count group. Second, the turning-record bound for $d_\tau$, with $L$ unknown, is $0.067$--$0.099$ (RMS over scenes).
+This is larger than the observed RMSE. Third, the summary-based bound for $s$ is $0.052$ for one target and $0.00043$--$0.0018$ for
+two to five. It varies by more than two orders of magnitude between count groups, so the Gaussian approximation is not reliable for $s$.
+
+\section{Interpretation}
+\label{sec:interp}
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{$\kappa$ is at the limit of the turning information.} The NPE RMSE is $0.475$. The unbiased turning-record bound is $0.485$.
+The Bayesian turning-record bound is $0.409$, so the NPE is about $16\%$ above it overall. By number of targets the excess runs from about
+$-1\%$ to $+49\%$. Sampled positions are a coarser observation than the turn record, so the remaining gap is probably not recoverable from
+this observation. That conclusion is about this observation, not about every possible estimator. The $400$-step checkpoint gives $0.201$ for $\kappa$ and $0.0279$ for $d_\tau$. Scaling the
+turning bounds linearly to $398$ turns gives $0.170$ and $0.0285$, so the longer walks sit close to the same limit.
+\item \textbf{Decay length, one target.} Proposition~\ref{prop:single} says the direction carries no information about $L$, so the
+posterior should equal the prior. The observed one-target RMSE, $24.1$, is above the prior SD of $22.8$. The standard error of an RMSE over
+$100$ scenes is about $1.7$, so the RMSE alone does not show that the posterior is worse than the prior. The coverage does: $0.67$ against
+$0.90$, with a standard error of $0.03$ for $100$ scenes, is about seven standard errors low. The intervals are too narrow, so the network
+is reading structure that is not in the direction data. The likely source is the speed effect of about $10^{-5}$, which the noise-free
+simulator reproduces exactly. That is a hypothesis to test (Section~\ref{sec:limits}).
+\item \textbf{Decay length, several targets.} The bound is weak but not zero. The Bayes-surrogate floors are $17.5$--$20.5$ for two to
+five targets, and the NPE gives $21.4$--$23.9$. If the surrogate is accurate, there is room of roughly $10$--$35\%$. The surrogate is
+heuristic, so this is a reason to check, not a result.
+\item \textbf{$d_\tau$.} The NPE improves on the prior only slightly: $0.050$ against $0.058$. The two bounds disagree. The turning-record
+bound, with $L$ unknown, is $0.067$--$0.099$. The summary-based Bayes surrogate is $0.032$--$0.045$. The unbiased summary bound is $0.042$--$0.079$ by count, below the unbiased turning bound in every count group.
+One would expect the summaries to carry no more information about $d_\tau$ than the full turning record, so at least one approximation is poor. The question
+of whether $d_\tau$ is at its limit is open. The NPE is within $7\%$ of the summary surrogate for one target and $30$--$50\%$ above it for
+several targets.
+\item \textbf{Speed.} The summary-based bounds for $s$ are unstable (Section~\ref{sec:numerics}). The observed RMSE is $0.6\%$ of the prior SD,
+which is already small. No conclusion is drawn about $s$.
+\item \textbf{Calibration is a separate problem.} For $L$ and $d_\tau$ the $90\%$ intervals are too narrow, even where the RMSE is at the
+prior level. No information bound corrects this. The fix is calibration: simulation-based calibration or TARP checks, followed by recalibration.
+\end{enumerate}
+
+Taken together, the analysis supports the view that the approach is at its limit for $\kappa$ and, for one-target scenes, for $L$.
+It does not show that the approach is at its limit for $d_\tau$, or for $L$ with several targets. For $L$ and $d_\tau$ the intervals are
+miscalibrated in either case.
+
+\section{Limitations and next steps}
+\label{sec:limits}
+\begin{enumerate}
+\item \textbf{Noise-free simulations.} The experimental data have localisation error (pixels of $0.8\,\mu$m) and timing error (frames of about
+$180\,$s). Every bound here is for noise-free data. Bounds with a realistic measurement model are larger and must be recomputed.
+\item \textbf{Turning record versus sampled positions.} Proposition~\ref{prop:fisher} is for an observation the NPE does not see. A bound for
+sampled positions needs the likelihood of the positions, which requires integrating over the turns between samples. A particle or
+importance-sampling estimate of the score would do this.
+\item \textbf{Summary-based information.} Replace the Gaussian approximation with a density estimate for $S$, for example the trained flow itself,
+or include the covariance term. Check the stability of $\Sigma^{+}$, which drives the instability for $s$.
+\item \textbf{Bayes surrogate.} Replace the Gaussian surrogate with the actual uniform prior. Estimate the Bayes risk directly from the NPE
+posterior on fresh scenes.
+\item \textbf{Turn count and time scale.} The walks turn at rate one per time unit over a window normalised in time, so the number of
+turns per observation is a modelling assumption. Information about the turning parameters grows with that number. The experimental
+turning rate per frame must be estimated before the experimental posteriors are read as absolute.
+\item \textbf{Speed hypothesis.} Rerun the validation with the adaptive speed switched off ($G\to\infty$) and check whether the one-target
+coverage of $L$ returns to about $0.9$. Repeat with realistic measurement noise.
+\item \textbf{Calibration.} Run simulation-based calibration or TARP diagnostics, both available in the sbi package, and recalibrate $L$ and $d_\tau$.
+\item \textbf{Experimental design for $L$.} If $L$ matters scientifically, the data must carry direction information about it. Options are
+several targets at clearly different distances, longer tracks, or an independent measurement of the target strength.
+\end{enumerate}
+
+\section*{Reproducibility}
+The analysis uses \texttt{manuscript/crb\_analysis.py} and writes \texttt{manuscript/crb\_results.json}. The file lists the settings, the
+per-scene results and the aggregates by number of targets. Run it from the repository root with the project environment. The validation
+numbers come from \texttt{NN/multitarget\_summary/posterior\_flat\_multi\_target\_cancer.validation.json}. Everything in this document is
+written against commit \texttt{ed3749a} and its successors on branch \texttt{Refactor}.
+
+\begin{thebibliography}{9}
+\bibitem{cramer} H.~Cramér, \emph{Mathematical Methods of Statistics}, Princeton University Press, 1946.
+\bibitem{rao} C.~R.~Rao, Information and the accuracy attainable in the estimation of statistical parameters, \emph{Bulletin of the Calcutta Mathematical Society} 37 (1945), 81--91.
+\bibitem{vantrees} H.~L.~Van Trees, \emph{Detection, Estimation, and Modulation Theory, Part I}, Wiley, 1968.
+\bibitem{papamakarios} G.~Papamakarios and I.~Murray, Fast $\epsilon$-free inference of simulation models with Bayesian conditional density estimation, NeurIPS 2016.
+\bibitem{lueckmann} J.-M.~Lueckmann et al., Flexible statistical inference for mechanistic models of neural dynamics, NeurIPS 2017.
+\bibitem{sbi} The \texttt{sbi} package, version $0.25.0$, used for NPE with MAF and NSF density estimators.
+\end{thebibliography}
+
+\end{document}
