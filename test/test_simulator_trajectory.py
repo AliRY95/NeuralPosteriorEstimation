@@ -4,6 +4,7 @@ import pytest
 from simulator_trajectory import (
     Target,
     Trajectory,
+    _distant_gradient_direction,
     cancer_field,
     cancer_field_gradient,
     cancer_fields,
@@ -211,3 +212,100 @@ def test_wrapped_turning_is_rotation_equivariant():
     np.testing.assert_allclose(original.t, rotated.t, atol=1e-12)
     expected = np.column_stack((original.x, original.y)) @ rotation.T
     np.testing.assert_allclose(np.column_stack((rotated.x, rotated.y)), expected, atol=1e-9)
+
+
+def test_linear_field_speed_is_constant():
+    # Rounding in a finite-difference gradient used to push it past the slow-down threshold,
+    # which froze almost every step.
+    config = {"field_type": "linear", "T_max": 200.0, "s": 1.5, "seed": 1}
+    walk = simulate_codling_walk({"kappa": 2.0, "d_tau": 0.05}, config)
+    speeds = np.hypot(np.diff(walk.x), np.diff(walk.y)) / np.diff(walk.t)
+    np.testing.assert_allclose(speeds, 1.5)
+
+
+@pytest.mark.parametrize("start", [60.0, 100.0, 400.0])
+def test_chemotaxis_does_not_switch_off_where_the_gradient_underflows(start):
+    # sqrt(80) * 100 = 894 is past the point where K1 underflows to zero. With a nearly
+    # deterministic turn and d_tau = 1 every step must head straight for the target.
+    theta = {"kappa": 1e8, "d_tau": 1.0, "target_L": 80.0}
+    config = {
+        **CONFIG,
+        "target_L_mode": "direct",
+        "turn_bias_mode": "wrapped",
+        "target_x0": 0.0,
+        "target_y0": 0.0,
+        "initial_x": start,
+        "theta_init": 1.0,
+        "s": 0.1,
+    }
+    walk = simulate_codling_walk(theta, config)
+    np.testing.assert_allclose(np.abs(walk.segment_angles), np.pi, atol=1e-2)
+
+
+def test_underflow_direction_matches_the_gradient_where_both_exist():
+    targets = [Target(3.0, 4.0, 0.01), Target(-2.0, 6.0, 0.03), Target(5.0, -5.0, 0.01)]
+    for parameter in (0.01, 1.0, 60.0):
+        gradient = np.array(cancer_fields_gradient(1.0, 2.0, targets, parameter))
+        direction = np.array(_distant_gradient_direction(1.0, 2.0, targets, parameter))
+        np.testing.assert_allclose(
+            gradient / np.linalg.norm(gradient), direction / np.linalg.norm(direction), atol=1e-12
+        )
+
+
+def test_plotted_concentration_peaks_at_the_source():
+    center = cancer_field(0, 0, 0, 0, 0.01, 0.04)
+    outside = [cancer_field(r, 0, 0, 0, 0.01, 0.04) for r in (0.001, 0.004, 0.1, 1.0)]
+    assert center == outside[0]
+    assert np.all(np.diff([center, *outside[1:]]) < 0)
+
+
+def test_field_plot_handles_a_target_on_the_grid(tmp_path):
+    config = {**CONFIG, "targets": [{"x": 0.0, "y": 0.0}]}
+    plot_field("cancer", THETA, config, resolution=9, out_dir=str(tmp_path))
+    plot_field("linear", resolution=5, out_dir=str(tmp_path))
+    assert len(list(tmp_path.glob("field_*.png"))) == 2
+
+
+def test_equal_lengths_per_target_match_a_shared_length_exactly():
+    places = [{"x": 12.0, "y": 3.0}, {"x": -8.0, "y": 9.0}, {"x": 2.0, "y": -15.0}]
+    config = {**CONFIG, "T_max": 40.0, "target_L_mode": "physical_length"}
+    shared = simulate_codling_walk({**THETA, "target_L": 11.0}, {**config, "targets": places})
+    each = [{**place, "L": 11.0} for place in places]
+    own = simulate_codling_walk({"kappa": 2.0, "d_tau": 0.2}, {**config, "targets": each})
+    np.testing.assert_array_equal(shared.x, own.x)
+    np.testing.assert_array_equal(shared.y, own.y)
+
+
+def test_gradient_with_different_lengths_is_the_gradient_of_the_concentration():
+    targets = [Target(3.0, 4.0, 0.01), Target(-2.0, 6.0, 0.03), Target(5.0, -5.0, 0.01)]
+    parameters = [1 / 4.0, 1 / 100.0, 1 / 900.0]
+    gradient = cancer_fields_gradient(1.0, 2.0, targets, parameters)
+    h = 1e-5
+    numeric = [
+        (
+            cancer_fields(1.0 + dx, 2.0 + dy, targets, parameters)
+            - cancer_fields(1.0 - dx, 2.0 - dy, targets, parameters)
+        )
+        / (2 * h)
+        for dx, dy in ((h, 0), (0, h))
+    ]
+    np.testing.assert_allclose(gradient, numeric, rtol=1e-7)
+    direction = _distant_gradient_direction(1.0, 2.0, targets, parameters)
+    np.testing.assert_allclose(
+        np.arctan2(gradient[1], gradient[0]), np.arctan2(direction[1], direction[0]), atol=1e-10
+    )
+
+
+def test_own_length_changes_the_walk_and_must_be_valid():
+    config = {**CONFIG, "T_max": 40.0, "target_L_mode": "physical_length"}
+    walks = [
+        simulate_codling_walk(
+            {"kappa": 2.0, "d_tau": 0.2},
+            {**config, "targets": [{"x": 20, "y": 0, "L": length}, {"x": 0, "y": 15, "L": 10.0}]},
+        )
+        for length in (3.0, 60.0)
+    ]
+    assert not np.array_equal(walks[0].x, walks[1].x)
+    with pytest.raises(ValueError, match="physical target length"):
+        bad = {**config, "targets": [{"x": 20, "y": 0, "L": -1.0}]}
+        simulate_codling_walk({"kappa": 2.0, "d_tau": 0.2}, bad)

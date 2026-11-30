@@ -130,9 +130,7 @@ def main() -> None:
         torch.tensor(HIGH, device=args.device),
         device=args.device,
     )
-    builder = posterior_nn(
-        model=args.density_estimator, z_score_x="independent", z_score_y="independent"
-    )
+    builder = posterior_nn(model=args.density_estimator, z_score_x="independent")
     inference = NPE(prior=prior, density_estimator=builder, device=args.device)
     print(
         f"Training {args.density_estimator.upper()} on {args.device}; "

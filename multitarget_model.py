@@ -13,7 +13,6 @@ from simulator_trajectory import simulate_codling_walk
 
 SEQUENCE_LENGTH = 50
 MAX_TARGETS = 5
-INPUT_LENGTH = SEQUENCE_LENGTH * 3 + MAX_TARGETS * 3
 SUMMARY_REFERENCE_LENGTHS = (2.0, 8.0, 25.0, 70.0)
 SUMMARY_INPUT_LENGTH = 57
 RAW_SCHEMA = "nk_relative_50_x_y_time_then_5_sorted_target_x_y_mask"
@@ -255,6 +254,44 @@ def encode_summary(
     return summary
 
 
+def simulate_scene(
+    params,
+    count: int,
+    seed: int,
+    index: int,
+    *,
+    radius: float,
+    target_L_mode: str,
+    turn_bias_mode: str,
+    sequence_length: int = SEQUENCE_LENGTH,
+    walk: int | None = None,
+):
+    """Simulate scene number ``index``: return its full path and target positions.
+
+    ``seed`` and ``index`` determine the targets and the walk. A ``walk`` number keeps the targets
+    but draws an independent walk among them.
+    """
+    rng = np.random.default_rng(np.random.SeedSequence([seed, index]))
+    radial = radius * np.sqrt(rng.uniform(size=int(count)))
+    angles = rng.uniform(0.0, 2.0 * np.pi, size=int(count))
+    targets = np.column_stack((radial * np.cos(angles), radial * np.sin(angles)))
+    if walk is not None:
+        rng = np.random.default_rng(np.random.SeedSequence([seed, index, 1 + walk]))
+    config = {
+        "field_type": "cancer",
+        "target_L_mode": target_L_mode,
+        "turn_bias_mode": turn_bias_mode,
+        "target_Q": 0.01,
+        "targets": [{"x": x, "y": y} for x, y in targets],
+        "T_max": float(sequence_length - 1),
+        "lambda_": 1.0,
+        "s": float(params[3]),
+        "theta_init": float(rng.uniform(0.0, 2.0 * np.pi)),
+    }
+    theta = {"kappa": float(params[0]), "d_tau": float(params[1]), "target_L": float(params[2])}
+    return simulate_codling_walk(theta, config, rng), targets
+
+
 def _simulate_chunk(
     start: int,
     theta: np.ndarray,
@@ -269,28 +306,18 @@ def _simulate_chunk(
     encoder = encode_summary if feature_mode == "summary" else encode_observation
     width = SUMMARY_INPUT_LENGTH if feature_mode == "summary" else raw_input_length(sequence_length)
     result = np.empty((len(theta), width), dtype=np.float32)
+    times = np.arange(sequence_length, dtype=float)
     for offset, (params, count) in enumerate(zip(theta, counts, strict=True)):
-        rng = np.random.default_rng(np.random.SeedSequence([seed, start + offset]))
-        radial = radius * np.sqrt(rng.uniform(size=int(count)))
-        angles = rng.uniform(0.0, 2.0 * np.pi, size=int(count))
-        targets = np.column_stack((radial * np.cos(angles), radial * np.sin(angles)))
-        config = {
-            "field_type": "cancer",
-            "target_L_mode": target_L_mode,
-            "turn_bias_mode": turn_bias_mode,
-            "target_Q": 0.01,
-            "targets": [{"x": x, "y": y} for x, y in targets],
-            "T_max": float(sequence_length - 1),
-            "lambda_": 1.0,
-            "s": float(params[3]),
-            "theta_init": float(rng.uniform(0.0, 2.0 * np.pi)),
-        }
-        trajectory = simulate_codling_walk(
-            {"kappa": float(params[0]), "d_tau": float(params[1]), "target_L": float(params[2])},
-            config,
-            rng,
+        trajectory, targets = simulate_scene(
+            params,
+            count,
+            seed,
+            start + offset,
+            radius=radius,
+            target_L_mode=target_L_mode,
+            turn_bias_mode=turn_bias_mode,
+            sequence_length=sequence_length,
         )
-        times = np.arange(sequence_length, dtype=float)
         positions = np.column_stack(
             (
                 np.interp(times, trajectory.t, trajectory.x),

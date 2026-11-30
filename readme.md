@@ -24,7 +24,11 @@ Paths in the commands below are relative to the `code` directory:
 
 - `NN/`: saved networks and their metadata.
 - `plot/`: generated plots; experimental trajectory plots go in `plot/experimental/`.
-- `data/`: auxiliary outputs such as synthetic evaluation CSVs.
+- `data/`: auxiliary outputs such as evaluation reports and the information limits.
+- `manuscript/`: methods, information limits and results. Its numbers come from the result files
+  through `manuscript/make_tables.py`.
+- `Knowledge/`: working notes by AI agents. Read `Knowledge/README.md` first.
+- `artifacts/`: training caches and checkpoints of the graph networks. Ignored by Git.
 - `experimental_data/`: raw ND2 files and experimental-derived CSVs. This
   directory is ignored by Git, as are generated plots and model weight files.
   Create it with `mkdir -p experimental_data` in a fresh checkout; ignored
@@ -76,9 +80,9 @@ mode, `p = 1 / target_L**2`, so `target_L` is the spatial decay length.
 For compatibility with existing checkpoints, `direct` mode uses
 `p = target_L`, while `legacy` mode (the default) uses
 `p = 10**(-target_L)`. Thus `target_L` in the old direct mode is **not** a
-physical length. The legacy concentration
-function also assigns a finite placeholder inside a small neighborhood of
-each source; its near-center plot is not a physically resolved cell profile.
+physical length. The concentration, which only plots use, is capped on a small core around each
+source, because the kernel diverges there. The linear field has no target, so walkers keep a
+constant speed in it.
 Set `turn_bias_mode="wrapped"` to use the shortest angular difference for
 rotation-consistent turning. The default `legacy` turning behavior is retained
 for compatibility with old checkpoints.
@@ -104,7 +108,23 @@ micrometres, object measurements, and track mobility.
 The files do not encode NK/target labels. Until the staining protocol is
 known, the cleaner labels the most mobile fraction as `NK` and the remainder
 as `target`; this can be changed with `--nk-fraction`. Treat these labels as
-provisional.
+provisional. The existing files were made with `--min-track-length 8`.
+
+Track numbers restart in every channel, and until 29 November 2026 labels were
+stored by number alone, so tracks of different channels overwrote each other's
+labels: 133 of the 1355 tracks had the wrong one. The cleaned files and pairs have
+been regenerated. Inferences and first-passage comparisons made before that date
+predate the fix and should not be used.
+
+**Check the tracks before any inference:**
+
+```bash
+python -m exp_postprocessing.check_tracks experimental_data/cleaned/*.csv
+```
+
+At present none of the 326 NK tracks with at least 20 frames looks like anything the
+model can produce. They show localisation noise on nearly still cells, and long steps
+in which brightness and size change, which are probably tracking errors.
 
 ## Selecting one-NK/one-target pairs
 
@@ -116,11 +136,11 @@ python -m exp_postprocessing.select_single_target_pairs \
     -o experimental_data/pairs
 ```
 
-By default, an NK must share at least 20 frames with a target, remain within
-20 micrometres of that target for at least 80% of shared frames, have no second
-target within that radius for at least 80% of shared frames, and keep the same
-nearest target for at least 80% of shared frames. Selected NK and target IDs
-are one-to-one globally. The command writes a `pairs.csv` manifest and one
+By default, an NK and a target must share at least 20 frames. Over all frames in
+which the NK sees any target, its nearest target must be within 20 micrometres,
+that target must be the nearest one, and it must be the only one within the
+radius, each at least 80% of the time. Selected NK and target IDs are
+one-to-one globally. The command writes a `pairs.csv` manifest and one
 trajectory CSV per pair. Adjust `--radius-um` and the fraction thresholds if
 the initial selection is too strict or too permissive.
 
@@ -194,7 +214,16 @@ The experimental checkpoint contains a four-parameter posterior for `kappa`,
 target-centered trajectories.
 
 The experimental MFPT comparison is available as
-`python -m exp_postprocessing.compare_experimental_mfpt --help`.
+`python -m exp_postprocessing.compare_experimental_mfpt --help`. The model maps
+each observation window onto 50 time units, whatever its length, so one unit
+lasts `duration_s / 50` seconds and differs between pairs. Comparisons made
+before 29 November 2026 multiplied by the 180 s camera interval instead, and
+their simulated times are wrong by a factor of 0.62 to 2.38.
+
+The experimental trainer still assumes a known initial heading towards the
+target, unwrapped angle differences, and the coefficient `p` in place of a length.
+Measured tracks have arbitrary initial headings. Retraining with the multi-target
+trainer, which covers one target and avoids all three, is recommended.
 
 ## Multi-target model
 
@@ -206,11 +235,11 @@ independently and uniformly by area inside a circle centered on the initial NK
 cell, all with the same fixed source strength. The initial heading is uniform
 on the circle. No cell-exclusion or target-target spacing model is imposed.
 
-The default 80 µm placement radius is a provisional data-based choice: across
-811 first observations of heuristic NK tracks in the three cleaned recordings,
-the pooled median distance to the fifth nearest heuristic target was about
-80.1 µm. Cell types are mobility-based guesses, and a uniform disk is not a
-fitted distribution of experimental neighborhoods.
+The default 80 µm placement radius is provisional. It was chosen as the median
+distance from an NK cell to its fifth nearest target, 80.1 µm over 811 NK tracks,
+but those tracks had the label error described above. With corrected labels the
+median is 65.1 µm over 678 tracks. Cell types are mobility-based guesses, and a
+uniform disk is not a fitted distribution of experimental neighborhoods.
 
 From `code/`, for example:
 
@@ -295,18 +324,70 @@ legacy single-target checkpoints require their respective inference scripts.
 The prior multi-target checkpoints in `NN/multitarget/` and
 `NN/multitarget_physical/` use raw coordinates (and `direct` coefficients /
 `legacy` turning for `NN/multitarget/`); they are not interchangeable with
-the summary-statistic model in `NN/multitarget_summary/`. The simulator normalizes the gradient when choosing
-the preferred direction, and its gradient-dependent speed effect can be very
-small. A decay length may therefore remain hard to identify even with the
-correct units. More training alone does not establish identifiability or
-experimental validity.
+the summary-statistic model in `NN/multitarget_summary/`. That checkpoint was
+trained with an earlier script version (MAF, 30 epochs); add
+`--density-estimator maf --max-epochs 30` to reproduce it.
+
+## Information limits
+
+How accurate can any inference be? `information_limits.py` computes two references:
+
+```bash
+python information_limits.py          # about 10 minutes; writes data/information_limits.json
+```
+
+- The **exact floor**: the error of the exact posterior mean when every turn of the
+  walk is observed. The network inputs are a function of that path, so no network
+  can be more accurate on average. It is computed on a grid, without training.
+- A **Cramér-Rao bound** that is valid for posterior means under a uniform prior.
+  It agrees with the floor within a few percent for `kappa` and `d_tau`.
+
+For a single target the turns carry no information about `target_L`, so its
+posterior should equal the prior. With three or more targets its Fisher information
+diverges, and only the exact floor is meaningful. See `manuscript/methodology.tex`.
+
+## Graph embedding
+
+`gnn_model.py` is a graph network over the NK steps and the targets that can replace
+the 57 summary statistics as the input of the posterior network. To train both and
+compare them on the same scenes, together with the exact floor:
+
+```bash
+./run_gnn_comparison.sh 1 2           # seeds; several hours on a CPU
+```
+
+Training saves its state after every epoch, so the script can be interrupted and
+started again at any time. Results are written to `data/gnn_comparison.json`.
+
+Set `VARIANT=without_speed` to train the same two networks without inferring `s`, which
+can be read off a noise-free walk and dominates the training loss. Results go to
+`data/gnn_comparison_without_speed.json`.
+
+With one seed, the graph embedding is not better than the summaries for `kappa`, `d_tau`
+or `target_L`. See `manuscript/methodology.tex`.
+
+## Cell graph
+
+In `cell_scene.py` every NK cell has its own `kappa`, `d_tau` and speed, and every target its
+own decay length (`"L"` in a target's entry overrides `target_L`). `cell_graph.py` is a network
+on the graph of cells, with the parameters as node outputs, so it handles any number of
+cells and pools the tracks of all NK cells to learn about each target:
+
+```bash
+./run_cell_graph.sh 1 2               # seeds; a few hours on a CPU
+```
+
+Results, with the exact floor, are written to `data/cell_graph.json`.
 
 ## Tests and evaluation
 
 Run the test suite from the `code` directory with `python -m pytest test`.
-The synthetic posterior evaluation utility is in `test/posterior_test.py`;
-the MFPT evaluation command can be run with `python -m test.test_mfpt --help`.
+Accuracy and first-passage evaluation of the older single-target models is in
+`posterior_evaluation.py`; `python myNPE.py --load CHECKPOINT -f cancer` runs it.
+`posterior_scoring.py` scores the multi-target models.
+
 The older synthetic evaluation reused one random seed for every trajectory
 in training and evaluation, producing highly optimistic results. Training and
-evaluation now use distinct reproducible random streams; old checkpoints are
-not retrained by this change.
+evaluation now use distinct reproducible random streams. Old checkpoints are not
+retrained by this change: `NN/cancer/` was trained that way, and its results
+(including `data/accuracy_results.csv` and the `cancer_flat` inferences) are invalid.

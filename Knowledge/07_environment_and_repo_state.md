@@ -1,7 +1,6 @@
 # 07 Environment and repository state
 
-> Agent note: written by an AI agent on 2026-11-29 from `git` and the file system. Last checked: 2026-11-29.
-> Git state changes with every commit, so re-check with `git status` and `git log` before trusting it.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
 
 ## Workspace layout (the folder that contains the repository)
 
@@ -40,18 +39,11 @@ Activate with `source ../myEnv/bin/activate`.
 - Two notebooks have uncommitted edits: `docs/how_to_guide/20_time_series_embedding.ipynb` and
   `docs/tutorials/00_getting_started.ipynb`. These are not our work. Leave them alone.
 
-## Repository (`code/`, verified)
+## Repository (`code/`)
 
-- Remote: `origin` on GitHub. The repository name is `NeuralPosteriorEstimation`.
-- Branches before this session: local `Refactor`, `TargetCells`, `main`. Remote branches `main` and `TargetCells`.
-- **2026-11-29:** the uncommitted work was committed as `ed3749a` ("Add multi-target model, experimental pipeline,
-  tests and saved results") on top of `a4f6568` ("Multi Target Support"). The local branch `Refactor` was pushed to
-  `origin/Refactor` (a new remote branch) and tracks it. Pushing to `main` or `develop` was not done.
-- Local `main` is one commit behind `origin/main`. Local `TargetCells` is `f455f2a`, and its remote-tracking
-  reference may be out of date. Run `git fetch` before comparing.
-- Git-ignored and therefore not in the repository: `experimental_data/` (raw ND2 and derived CSVs), `sbi-logs/`,
-  `*.pt` checkpoints, `data/*.csv`, `plot/*` except `.gitkeep`, caches.
-- The committer identity is configured in the git config. Do not change it.
+- Remote `origin` on GitHub. Working branch: `Refactor`, which tracks `origin/Refactor`. Do not push to `main`.
+- Not in the repository (git-ignored): `experimental_data/`, `artifacts/`, `sbi-logs/`, `*.pt` checkpoints, `data/*.csv`,
+  `plot/*` except `.gitkeep`. Deleting them cannot be undone with git.
 
 ## Lint and formatting
 

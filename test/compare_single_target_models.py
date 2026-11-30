@@ -9,10 +9,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
-from sbi.inference.posteriors.mcmc_posterior import MCMCPosterior
 from sbi.utils import BoxUniform
 
 from multitarget_model import encode_observation, simulate_dataset
+from posterior_scoring import rmse, score_posterior
 from restartNetwork import load_posterior_flattened
 from simulator_trajectory import simulate_codling_walk
 
@@ -24,59 +24,13 @@ def posterior_metrics(checkpoint: Path, inputs: np.ndarray, theta: np.ndarray, s
     low = torch.tensor(metadata["theta_min"], dtype=torch.float32)
     high = torch.tensor(metadata["theta_max"], dtype=torch.float32)
     posterior = load_posterior_flattened(checkpoint, BoxUniform(low, high))
-    if not isinstance(posterior, MCMCPosterior):
-        raise TypeError("loaded posterior must support MCMC sampling")
-    flow = getattr(posterior.potential_fn, "posterior_estimator", None)
-    if flow is None:
-        raise TypeError("loaded posterior does not expose a density estimator")
-    flow.eval()
-    torch.manual_seed(seed)
-    predictions, covered, acceptance = [], [], []
-    fallback_count = 0
-    with torch.no_grad():
-        for start in range(0, len(theta), 32):
-            batch = torch.from_numpy(inputs[start : start + 32])
-            draws = flow.sample((512,), condition=batch)
-            for index in range(len(batch)):
-                candidates = draws[:, index, :]
-                accepted = candidates[((candidates >= low) & (candidates <= high)).all(dim=1)]
-                attempts = 512
-                while len(accepted) < 64 and attempts < 8192:
-                    candidates = flow.sample((512,), condition=batch[index : index + 1])[:, 0, :]
-                    accepted = torch.cat(
-                        (
-                            accepted,
-                            candidates[((candidates >= low) & (candidates <= high)).all(dim=1)],
-                        )
-                    )
-                    attempts += 512
-                acceptance.append(len(accepted) / attempts)
-                if len(accepted) < 64:
-                    fallback_count += 1
-                    print(f"Using MCMC for low-acceptance scene {start + index}", flush=True)
-                    accepted = posterior.sample(
-                        (128,),
-                        x=batch[index : index + 1],
-                        num_chains=1,
-                        warmup_steps=300,
-                        thin=1,
-                        show_progress_bars=False,
-                    )
-                    if accepted.shape != (128, 4) or not torch.isfinite(accepted).all():
-                        raise RuntimeError(f"Invalid MCMC samples for scene {start + index}")
-                estimate = accepted.mean(dim=0).numpy()
-                bounds = torch.quantile(accepted, torch.tensor([0.05, 0.95]), dim=0).numpy()
-                actual = theta[start + index]
-                predictions.append(estimate)
-                covered.append((actual >= bounds[0]) & (actual <= bounds[1]))
-    errors = np.asarray(predictions) - theta
-    coverage = np.asarray(covered).mean(axis=0)
-    rmse = np.sqrt(np.mean(errors**2, axis=0))
+    flow = posterior.potential_fn.posterior_estimator.eval()
+    scores = score_posterior(flow, theta, inputs, low, high, draws=512, seed=seed)
     return {
-        "rmse": dict(zip(NAMES, rmse.tolist(), strict=True)),
-        "coverage_90": dict(zip(NAMES, coverage.tolist(), strict=True)),
-        "median_acceptance": float(np.median(acceptance)),
-        "mcmc_fallback_scenes": fallback_count,
+        "rmse": dict(zip(NAMES, rmse(scores["error"]).tolist(), strict=True)),
+        "coverage_90": dict(zip(NAMES, scores["covered"].mean(axis=0).tolist(), strict=True)),
+        "median_acceptance": float(np.median(scores["accepted"])),
+        "failed_scenes": int(np.sum(scores["accepted"] == 0)),
     }
 
 

@@ -11,6 +11,7 @@ import torch
 from sbi.utils import BoxUniform
 
 from multitarget_model import SEQUENCE_LENGTH, SUMMARY_SCHEMA, simulate_dataset
+from posterior_scoring import rmse, score_posterior
 from restartNetwork import load_posterior_flattened
 from train_multitarget_model import HIGH, LOW, make_dataset
 
@@ -43,7 +44,6 @@ def main() -> None:
     ):
         raise ValueError("validation simulator prior does not match the checkpoint prior")
     torch.set_num_threads(2)
-    torch.manual_seed(args.seed)
     feature_mode = config.get(
         "feature_mode",
         "summary" if config.get("input_schema") == SUMMARY_SCHEMA else "raw",
@@ -73,37 +73,14 @@ def main() -> None:
     flow = getattr(posterior.potential_fn, "posterior_estimator", None)
     if flow is None:
         raise TypeError("loaded posterior does not expose a density estimator")
-    flow.eval()
-    coverage, accepted, predictions = [], [], []
-    with torch.no_grad():
-        for start in range(0, args.scenes, 50):
-            batch = torch.from_numpy(observations[start : start + 50])
-            draws = flow.sample((args.draws,), condition=batch)
-            for index in range(len(batch)):
-                samples = draws[:, index, :]
-                samples = samples[((samples >= low) & (samples <= high)).all(dim=1)]
-                accepted.append(len(samples))
-                if len(samples) < 30:
-                    raise RuntimeError(
-                        f"Only {len(samples)} in-prior samples for scene {start + index}; "
-                        "increase --draws"
-                    )
-                bounds = torch.quantile(samples, torch.tensor([0.05, 0.95]), dim=0).numpy()
-                true_theta = theta[start + index]
-                predictions.append(samples.mean(dim=0).numpy())
-                coverage.append((true_theta >= bounds[0]) & (true_theta <= bounds[1]))
-    coverage_array = np.asarray(coverage)
-    errors = np.asarray(predictions) - theta
-    baseline_errors = ((LOW + HIGH) / 2) - theta
+    scores = score_posterior(
+        flow.eval(), theta, observations, low, high, draws=args.draws, seed=args.seed
+    )
+    errors, baseline_errors = scores["error"], (LOW + HIGH) / 2 - theta
     names = ("kappa", "d_tau", "target_L", "s")
 
-    def fractions(selected: np.ndarray) -> dict[str, float]:
-        values = coverage_array[selected].mean(axis=0)
-        return {name: float(value) for name, value in zip(names, values, strict=True)}
-
-    def rmse(values: np.ndarray) -> dict[str, float]:
-        scores = np.sqrt(np.mean(values**2, axis=0))
-        return {name: float(value) for name, value in zip(names, scores, strict=True)}
+    def named(values: np.ndarray) -> dict[str, float]:
+        return dict(zip(names, values.tolist(), strict=True))
 
     result = {
         "checkpoint": str(args.checkpoint),
@@ -112,16 +89,18 @@ def main() -> None:
         "draws_per_scene": args.draws,
         "target_count": args.target_count,
         "seed": args.seed,
-        "accepted_min": min(accepted),
-        "accepted_median": float(np.median(accepted)),
-        "rmse": rmse(errors),
-        "prior_midpoint_rmse": rmse(baseline_errors),
+        "accepted_fraction_min": float(scores["accepted"].min()),
+        "accepted_fraction_median": float(np.median(scores["accepted"])),
+        "failed_scenes": int(np.sum(scores["accepted"] == 0)),
+        "rmse": named(rmse(errors)),
+        "prior_midpoint_rmse": named(rmse(baseline_errors)),
         "rmse_by_target_count": {
-            str(count): rmse(errors[counts == count]) for count in np.unique(counts)
+            str(count): named(rmse(errors[counts == count])) for count in np.unique(counts)
         },
-        "coverage": fractions(np.ones(args.scenes, dtype=bool)),
+        "coverage": named(scores["covered"].mean(axis=0)),
         "coverage_by_target_count": {
-            str(count): fractions(counts == count) for count in np.unique(counts)
+            str(count): named(scores["covered"][counts == count].mean(axis=0))
+            for count in np.unique(counts)
         },
     }
     output = args.output or args.checkpoint.with_suffix(".validation.json")

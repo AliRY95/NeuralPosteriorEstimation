@@ -34,6 +34,11 @@ class Track:
     detections: list[Detection]
 
     @property
+    def cell_id(self) -> str:
+        """Unique name. ``track_id`` restarts in every channel, so it is not unique by itself."""
+        return f"ch{self.channel}_cell{self.track_id}"
+
+    @property
     def mobility_px_per_frame(self) -> float:
         if len(self.detections) < 2:
             return 0.0
@@ -139,17 +144,19 @@ def link_detections(
     return completed
 
 
-def classify_tracks(tracks: list[Track], nk_fraction: float = 0.5) -> dict[int, str]:
-    """Label the most mobile tracks as NK and the rest as target."""
+def classify_tracks(tracks: list[Track], nk_fraction: float = 0.5) -> dict[str, str]:
+    """Label the most mobile tracks as NK and the rest as target, keyed by ``cell_id``."""
     if not 0.0 < nk_fraction < 1.0:
         raise ValueError("nk_fraction must be strictly between 0 and 1")
     if not tracks:
         return {}
-    order = np.argsort([-track.mobility_px_per_frame for track in tracks])
+    if len({track.cell_id for track in tracks}) != len(tracks):
+        raise ValueError("tracks must have unique channel and track_id combinations")
+    order = np.argsort([-track.mobility_px_per_frame for track in tracks], kind="stable")
     nk_count = max(1, int(np.ceil(len(tracks) * nk_fraction)))
-    labels = {track.track_id: "target" for track in tracks}
+    labels = {track.cell_id: "target" for track in tracks}
     for index in order[:nk_count]:
-        labels[tracks[int(index)].track_id] = "NK"
+        labels[tracks[int(index)].cell_id] = "NK"
     return labels
 
 
@@ -249,19 +256,17 @@ def extract_file(
             ],
         )
         writer.writeheader()
+        frame_interval_s = float(np.median(np.diff(times))) if len(times) > 1 else np.inf
         for track in tracks:
             mobility_um_per_min = (
-                track.mobility_px_per_frame * pixel_size_um * 60.0 /
-                float(np.median(np.diff(times)) / 1.0)
-                if len(times) > 1
-                else 0.0
+                track.mobility_px_per_frame * pixel_size_um * 60.0 / frame_interval_s
             )
             for detection in track.detections:
                 writer.writerow(
                     {
                         "file": input_path.name,
-                        "cell_id": f"ch{track.channel}_cell{track.track_id}",
-                        "cell_type": labels[track.track_id],
+                        "cell_id": track.cell_id,
+                        "cell_type": labels[track.cell_id],
                         "channel": track.channel,
                         "channel_name": names[track.channel],
                         "emission_wavelength_nm": wavelengths[track.channel],

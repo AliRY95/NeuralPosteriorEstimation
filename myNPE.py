@@ -9,7 +9,7 @@ from sbi.neural_nets import embedding_nets, posterior_nn
 from sbi.utils import BoxUniform
 from torch import nn
 
-from test.posterior_test import eval_accuracy_trajectory
+from posterior_evaluation import eval_accuracy_trajectory
 from restartNetwork import (
     load_posterior_flattened,
     load_posterior_transformer,
@@ -113,7 +113,6 @@ def main():
             T_max=100.0,
             field_type="linear",
             s=1.0,
-            # lambda=0.5,
             theta_init=None,
             seed=seed,
         )
@@ -165,7 +164,6 @@ def main():
                 model="maf",
                 embedding_net=embedding_trans,
                 z_score_x="independent",
-                z_score_y="independent",
             )
             inference_trans = NPE(prior=prior, density_estimator=density_estimator_trans)
             trained_flow = inference_trans.append_simulations(thetas, x).train()
@@ -199,7 +197,6 @@ def main():
             density_estimator = posterior_nn(
                 model="maf",
                 z_score_x="independent",
-                z_score_y="independent",
             )
             inference = NPE(prior=prior, density_estimator=density_estimator)
             trained_flow = inference.append_simulations(thetas, xs_xy_flat).train()

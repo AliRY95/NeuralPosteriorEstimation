@@ -2,8 +2,8 @@ import numpy as np
 import torch
 
 import myNPE
+import posterior_evaluation
 from simulator import simulation_rngs, simulator_trajectory
-from test import posterior_test
 
 
 def test_identical_parameters_produce_distinct_reproducible_walks():
@@ -56,9 +56,9 @@ def test_evaluator_defaults_to_independent_stream(tmp_path, monkeypatch):
         def sample(self, shape, observation):
             return torch.zeros((shape[0], 2))
 
-    monkeypatch.setattr(posterior_test, "simulator_trajectory", fake_simulate)
-    monkeypatch.setattr(posterior_test, "plot_accuracy_results", lambda *args, **kwargs: None)
-    posterior_test.eval_accuracy_trajectory(
+    monkeypatch.setattr(posterior_evaluation, "simulator_trajectory", fake_simulate)
+    monkeypatch.setattr(posterior_evaluation, "plot_accuracy_results", lambda *a, **k: None)
+    posterior_evaluation.eval_accuracy_trajectory(
         1,
         {"seed": 123},
         Prior(),

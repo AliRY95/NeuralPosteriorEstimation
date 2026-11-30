@@ -1,101 +1,72 @@
-# 10 Graph neural networks with sbi: investigation
+# 10 Graph networks for this problem
 
-> Agent note: written by an AI agent on 2026-11-29 during the first investigation of this question. Evidence comes from
-> the sbi package in `../myEnv` (version 0.25.0), from the sbi clone in `../sbi` (same version), from the smoke test
-> `gnn_sbi_smoke_test.py` in this folder, and from the validation files under `NN/`. Last checked: 2026-11-29.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
 
-## Question
+## sbi and graph networks
 
-Can a graph neural network (GNN) be used with sbi for this application? The application is a walker plus a set
-of targets, where the targets form a set and the walker's trajectory forms a chain.
+sbi 0.25 has no graph code, and no graph library is installed. Neither is needed: `posterior_nn(..., embedding_net=...)` takes any
+`nn.Module`, trained together with the flow. Pass `z_score_x="none"` for an embedding that needs raw coordinates or 0/1 flags.
 
-## Short answer
+## What is implemented (`gnn_model.py`)
 
-- **sbi does not provide a GNN.** No graph or message-passing code exists in the sbi clone. The grep hits were unrelated
-  (PyMC graphs, a variational-inference optimiser). No graph library is installed in `../myEnv` (no `torch_geometric`,
-  `torch_scatter`, `torch_sparse`, `dgl`).
-- **sbi does accept a GNN, because it takes any `nn.Module` as the embedding network.** `posterior_nn(model, z_score_x,
-  z_score_y, hidden_features, num_transforms, num_bins, embedding_net, num_components, **kwargs)` (sbi 0.25,
-  `sbi/neural_nets/factory.py`). The smoke test trains an NPE through a dense-adjacency GNN and samples from the posterior.
-  It needs no extra graph library.
-- **A GNN is unlikely to be the bottleneck.** The evidence below points to the amount of turning data and to the
-  information in the observation, not to the encoder. The best case for a GNN is to reach the bound that the information
-  already sets.
+The NK–target graph unrolled in time. Parameters are outputs, never inputs.
 
-## What sbi 0.25 provides (verified in `../myEnv/lib/python3.12/site-packages/sbi`)
+- **Step nodes** (48): the NK cell at each interior recorded time. Features: lengths of the steps before and after relative to the
+  longest step, their logarithms, cosine and sine of the turn, log of the longest step.
+- **Edges**: every target to every step node. Features: bearing of the target relative to the incoming and outgoing heading (cos, sin),
+  the change in its cosine, and distance as `exp(-r/l)` for l in 2, 8, 25, 70, `log(1+r)`, and `r/80`.
+- **Target messages**: sum, attention average, and four averages of target directions with distance-only weights. The last has the
+  form of the simulator's gradient direction, a sum over targets weighted by `K1(r_i/L)`.
+- **Time messages**: three residual convolutions along the walk. **Readout**: mean, spread, maximum, layer normalisation, plus the
+  longest step and its logarithm unchanged.
+- Invariant to rotation, translation and target order by construction. Mirror images are added in training.
 
-- Embedding networks in `sbi/neural_nets/embedding_nets/`: `FCEmbedding`, `CNNEmbedding`, `CausalCNNEmbedding`,
-  `TransformerEmbedding` (already used by the repository), `ViTEmbeddings`, `SpectralConvEmbedding`, `LRUEmbedding`, and
-  **`PermutationInvariantEmbedding`** (for unordered sets, such as the target set).
-- Density estimators (`sbi/neural_nets/estimators/`): zuko-based flows (`ZukoFlow`, which backs `nsf` and `maf`), `nflows`
-  flows, a mixed estimator, and `FlowMatchingEstimator`.
-- Inference trainers (`sbi/inference/trainers/`): `snpe`, `snle`, `snre`, `abc`, and **`vfpe`** with `fmpe.py` (flow-matching
-  posterior estimation) and `npse.py` (score-based). Flow matching is the subject of `../Papers/2305.17161v2.pdf`.
-- Installed libraries behind the flows: `zuko 1.5.0`, `nflows 0.14`.
+Normalising the output was essential: in a test of 1500 updates `kappa` was not learned without it (RMSE 0.87, as if guessing) and was
+with it (0.49). Dividing lengths by the longest step follows from the scaling of the problem; a short test of it was inconclusive.
 
-## Smoke test (`gnn_sbi_smoke_test.py`, run on 2026-11-29)
+## Cells as nodes (`cell_graph.py`, the user's idea)
 
-- Scene encoding: the raw 165-vector (50 NK nodes with `(x, y, t)`, then 5 target slots with `(x, y, present)`).
-  Graph: NK nodes in a chain; each present target linked to every NK node and to the other present targets;
-  absent targets isolated. Two rounds of mean-aggregating message passing, then pooling, then a readout.
-- **Permutation invariance of the target slots:** the maximum change in the embedding was `0.00e+00`, in the untrained
-  network, under a random permutation of the five target slots.
-- **Training:** 2000 simulated scenes, 4 epochs on CPU, with `NPE` and `posterior_nn(model="maf", embedding_net=gnn)`.
-  Sampling from the trained posterior works.
-- **Not evaluated:** the accuracy of this model. Four epochs on 2000 scenes say nothing about performance. The test checks
-  that the plumbing works, and nothing more.
-- **Pitfall found:** use `z_score_x="none"`. The default z-scoring turns the 0/1 presence flags into other values and
-  breaks the graph mask.
+Nodes = cells. Every parameter belongs to one kind of cell: `kappa`, `d_tau` and `s` to NK cells, `L` to targets.
 
-## Evidence that the encoder is not the bottleneck
+- **Parameters are node outputs**, because they are what we want to know. An NK node gets its track and returns posteriors of its `kappa` and
+  `d_tau`. A target node gets its position and returns a posterior of its own `L`.
+- **Edges carry distance and bearing, for every time step.** The gradient depends on the unknown `L`, so it cannot be an input. The
+  information is in how each turn relates to where the targets are at that moment, so a track must not be compressed first.
+- **Messages:** targets → steps (sum, and direction averages with learned weights), along the track, steps → targets (evidence of all
+  tracks added up). Two rounds.
+- **Speed** is measured, not inferred: the longest step equals it, and all step lengths are divided by it. With measurement noise it
+  would have to become an output again.
+- **Outputs** are histograms with 32 bins over the prior range. sbi cannot express this (it needs a fixed number of parameters), so training
+  uses `resumable.py`.
 
-Validation results already on disk (values from `NN/*/posterior_flat_multi_target_cancer.validation.json`):
+Simulator: `cell_scene.py` (1–6 NK cells, 1–5 targets, each cell with its own parameters, `s >= 0.3`). Each target can have its own `L` in
+`simulator_trajectory.py`. The direction is then weighted by `K1(r/L)/L`.
 
-| checkpoint | encoder | steps | κ RMSE | d_τ RMSE | L RMSE | s RMSE | coverage κ / d_τ / L / s |
-|---|---|---|---|---|---|---|---|
-| `multitarget_summary` | 57 summaries, MAF | 50 | 0.475 | 0.0501 | 22.8 | 0.0063 | 0.86 / 0.80 / 0.76 / 0.96 |
-| `multitarget_physical` | raw 165, MAF | 50 | 0.781 | 0.0555 | 22.7 | 0.125 | 0.85 / 0.80 / 0.78 / 0.91 |
-| `multitarget_summary_400` | 57 summaries, NSF | 400 | **0.201** | **0.0279** | 20.9 | 0.0036 | 0.88 / 0.90 / 0.89 / 0.95 |
+Exact floor (`exact_cell_posterior`), walks of 50 samples: pooling NK cells pays. With 2 or 3 targets the error of `L` falls from about 21.4
+(one NK cell) to 18.2 and 17.5 (six), against a prior SD of 22.8. With one target nothing can be learned, however many NK cells there are.
 
-- At 50 steps, the raw flattened input is far worse than the engineered summaries for κ (0.78 against 0.48) and for s (0.13
-  against 0.006). A GNN on raw data has to learn the turning statistics that the summaries provide directly.
-- Going from 50 to 400 steps helps much more than changing the encoder does. κ improves 2.4 times and d_τ 1.8 times.
+## Result: graph embedding against summaries (one seed, 5000 test scenes)
 
-Turning-record bounds (see `09`), scaled from 49 to 398 turns in proportion to the number of turns:
+Same walks, split, flow (NSF), batch size and schedule; only the encoding differs. Numbers, with the tables, are in
+[methodology.tex](../manuscript/methodology.tex) and `data/gnn_comparison.json`. Learned share = how much of the reduction in variance that
+the exact floor allows the network achieves (0 % = guessing the prior mean, 100 % = the floor).
 
-| parameter | bound at 400 steps (unbiased) | NPE at 400 steps | ratio |
-|---|---|---|---|
-| κ | 0.170 (Bayes 0.166) | 0.201 | 1.18 |
-| d_τ | 0.0285 | 0.0279 | 0.98 |
+| | kappa | d_tau | target_L, 2–5 targets | s |
+|---|---|---|---|---|
+| summaries, NSF: RMSE | 0.446 | 0.0505 | 22.1 | 0.0014 |
+| graph, NSF: RMSE | 0.458 | 0.0512 | 22.8 | 0.0003 |
+| exact floor | 0.377 | 0.0473 | 21.1 | — |
+| summaries: learned share | 90 % | 73 % | 38 % | |
+| graph: learned share | 89 % | 66 % | −1 % | |
+| graph / summaries, 95 % interval | 1.025 [1.016, 1.034] | 1.015 [1.009, 1.022] | 1.029 [1.022, 1.037] | 0.202 |
 
-*(agent reading)* The 400-step model is close to the turning-record bound for both κ and d_τ. This is consistent with the
-limit being set by the turning information. The scaling is approximate: it assumes information grows linearly with the number
-of turns, and the bound is for an idealised observation.
+- **The graph embedding is not better for any parameter that matters**, and it learns nothing about `target_L`. One target: `kappa` 3 %
+  worse, `d_tau` and `target_L` equal. The intervals come from resampling test scenes; with one seed the spread between training runs is unknown.
+- **Its only advantage is `s`** (five times more precise), which is why its log probability is 1.56 nats higher: ln 5 = 1.6. `s` can be read off a
+  noise-free walk, so this is worth nothing.
+- `s` accounts for about 7.8 of the 9.0 nats by which the graph model beats the prior, so the loss is nearly all about `s`. That could starve
+  the other parameters. **This is a hypothesis.** `--variant without_speed` (same walks, three parameters) tests it; result pending.
+- NSF on summaries is calibrated (89–90 %), and better than the existing MAF checkpoint (84 / 78 / 78 %). They differ in more than the flow.
+- The cell graph leaves `s` out, so it does not have this problem. Its results are pending.
 
-Single-target `target_L` at 400 steps: RMSE 22.9 against a prior SD of 22.8, and 90% coverage 0.898. That is what the theory
-predicts for a parameter the direction data do not inform (`09`, Proposition 2). The 50-step model's overconfidence for
-single-target `target_L` (coverage 0.67) is 0.84 at 400 steps in the per-count run and 0.90 in the dedicated one-target run.
-
-## Assessment for our application
-
-1. **Use a GNN only if the encoder is the constraint.** The evidence says the constraint is the number of turns in the
-   observation. For κ and d_τ the 400-step model is already near the turning bound, so a GNN has little to gain there.
-2. **Where a GNN could help:** `target_L` with several targets. The direction field depends on the relative weights of the
-   targets (`09`, multi-target section), which is a graph-structured quantity. A GNN that sees the target geometry directly
-   might extract more than the 57 summaries, which have only crude target features (counts, nearest distances, and
-   chemotaxis at four length scales). The expected gain is modest, because the information is weak.
-3. **Cheaper options first:** `PermutationInvariantEmbedding` for the target set (an exchangeable network in the Chan et al. and BayesFlow style, with no
-   graph code), `TransformerEmbedding` for the trajectory (used in the repository before), and the 400-step data
-   (already trained).
-4. **Check the observation model before any encoder work.** The 11 experimental pairs share 22–82 frames (median 29). The model
-   assumes about 49 turns per 50-sample window, because the time axis is normalised (`08`). If the real turning rate is
-   lower, the information per window is lower too. Estimate the turning rate per frame from the data before trusting any
-   bound.
-
-## Recommended next steps (not started)
-
-- Decide whether a GNN is worth the effort, using the 400-step and 50-step numbers above as the baseline.
-- If yes: train a GNN and a `PermutationInvariantEmbedding` baseline on the same simulations and compare them on the validation
-  set, with coverage and RMSE per target count. Use `z_score_x="none"` for graph inputs.
-- If PyTorch Geometric is wanted, install it into `../myEnv` with versions compatible with `torch 2.5.1`. This was not done.
-- Check the experimental turning rate before deciding how many turns the experimental model should assume.
+Check before relying on this: `data/gnn_comparison.json` has `model_seeds`.

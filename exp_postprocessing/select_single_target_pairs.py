@@ -13,6 +13,9 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class PairCandidate:
+    """``shared_frames`` counts frames with both cells. The fractions are taken over every frame in
+    which the NK cell sees any target, so a target that is only briefly visible scores low."""
+
     nk_id: str
     target_id: str
     shared_frames: int
@@ -40,6 +43,7 @@ def _candidate_pairs(
     candidates: list[PairCandidate] = []
     nk_data = frame_data[frame_data["cell_type"] == "NK"]
     target_data = frame_data[frame_data["cell_type"] == "target"]
+    target_frames = target_data.groupby("cell_id")["frame"].apply(set).to_dict()
 
     for nk_id, nk_track in nk_data.groupby("cell_id"):
         distances: list[float] = []
@@ -70,13 +74,17 @@ def _candidate_pairs(
         if len(distances) < min_shared_frames:
             continue
         distances_array = np.array(distances)
-        for target_id in set(nearest_ids):
+        nk_frames = set(nk_track["frame"])
+        for target_id in sorted(set(nearest_ids)):
+            shared_frames = len(nk_frames & target_frames[target_id])
+            if shared_frames < min_shared_frames:
+                continue
             target_mask = np.array([candidate == target_id for candidate in nearest_ids])
             candidates.append(
                 PairCandidate(
                     nk_id=str(nk_id),
                     target_id=target_id,
-                    shared_frames=len(distances),
+                    shared_frames=shared_frames,
                     close_fraction=float(np.mean(distances_array <= radius_um)),
                     exclusive_fraction=float(np.mean(np.array(exclusive) & target_mask)),
                     identity_fraction=float(np.mean(target_mask)),

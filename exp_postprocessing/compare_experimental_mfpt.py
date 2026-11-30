@@ -1,4 +1,8 @@
-"""Compare MFPTs for the experimental-style cancer model."""
+"""Compare MFPTs for the experimental-style cancer model.
+
+The model maps every observation window onto ``MODEL_WINDOW`` simulation time units, whatever its
+length, so one unit lasts ``duration_s / MODEL_WINDOW`` seconds and differs between pairs.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +13,13 @@ import numpy as np
 import pandas as pd
 
 from simulator_trajectory import cancer_stopping_radius, mean_first_passage_time
+
+MODEL_WINDOW = 50.0
+PIXEL_SIZE_UM = 0.8
+
+
+def seconds_per_unit(pair: pd.DataFrame) -> float:
+    return float(pair["duration_s"].iloc[0]) / MODEL_WINDOW
 
 
 def main() -> None:
@@ -34,8 +45,6 @@ def main() -> None:
 
     observations = pd.read_csv(args.observations)
     summary = pd.read_csv(args.summary)
-    frame_interval_s = float(observations.groupby("pair_id")["frame_interval_s"].first().median())
-    pixel_radius_um = 0.8
     rows = []
 
     for pair_index, (pair_id, pair) in enumerate(observations.groupby("pair_id")):
@@ -50,11 +59,11 @@ def main() -> None:
             theta,
             {"field_type": "cancer", "target_L_mode": "direct"},
         )
-        capture_radius_um = max(pixel_radius_um, stopping_radius)
+        capture_radius_um = max(PIXEL_SIZE_UM, stopping_radius)
         initial_distance = float(pair["initial_distance_um"].iloc[0])
         config = {
             "N_pop": args.repeats,
-            "T_max": 50.0,
+            "T_max": MODEL_WINDOW,
             "field_type": "cancer",
             "target_L_mode": "direct",
             "target_Q": 0.01,
@@ -84,6 +93,7 @@ def main() -> None:
             if not empirical.empty
             else np.nan
         )
+        unit_s = seconds_per_unit(pair)
         rows.append(
             {
                 "pair_id": pair_id,
@@ -93,11 +103,11 @@ def main() -> None:
                 "s": speed,
                 "initial_distance_um": initial_distance,
                 "capture_radius_um": capture_radius_um,
-                "frame_interval_s": frame_interval_s,
+                "seconds_per_simulation_unit": unit_s,
                 "empirical_first_passage_s": empirical_first,
-                "simulated_mfpt_frames": simulated["mfpt"],
-                "simulated_mfpt_s": simulated["mfpt"] * frame_interval_s,
-                "simulated_mfpt_capped_s": simulated["mfpt_capped"] * frame_interval_s,
+                "simulated_mfpt_units": simulated["mfpt"],
+                "simulated_mfpt_s": simulated["mfpt"] * unit_s,
+                "simulated_mfpt_capped_s": simulated["mfpt_capped"] * unit_s,
                 "simulated_arrival_fraction": simulated["arrival_fraction"],
             }
         )

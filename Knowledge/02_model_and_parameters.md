@@ -1,9 +1,8 @@
 # 02 Model, parameters and observation encodings
 
-> Agent note: written by an AI agent on 2026-11-29 from `simulator_trajectory.py`, `multitarget_model.py`
-> and the trainers. Line numbers are from that date. Last checked: 2026-11-29.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
 
-## 1. Chemoattractant field (verified, `simulator_trajectory.py` 55–70, 128–184)
+## 1. Chemoattractant field (`simulator_trajectory.py`)
 
 Stationary targets `i` at positions `x_i` with strength `Q_i` (all `Q = 0.01` in the trained configs):
 
@@ -21,7 +20,7 @@ The multi-target trainer uses `physical_length`. The experimental trainer uses `
 
 Gradient: `grad C(x) = - sum_i Q_i/(2 pi) * sqrt(p) * K1(sqrt(p) r_i) * (x - x_i)/r_i`, with `r_i = |x - x_i|`.
 
-## 2. Walker dynamics (verified, `simulate_codling_walk`, lines 199–317)
+## 2. Walker dynamics (`simulate_codling_walk`)
 
 Let `h` be the heading and `x` the position. At each step:
 
@@ -33,14 +32,19 @@ Let `h` be the heading and `x` the position. At each step:
    The default `"legacy"` uses the raw difference.
 4. Adaptive speed: `v(x) = s * f(x)`, with `f = exp(-|grad C| / G)` when `|grad C| <= G`, and `f = 0`
    otherwise. Here `G = max_i Q_i / (2 pi) * sqrt(p) * K1(1e-4)`.
-   The ratio `|grad C| / G` does not depend on `Q` or on the `sqrt(p)` prefactor. For a single target it is
-   `K1(sqrt(p) r) / K1(1e-4)`, which is below about `1e-4 * K1` *(derived, see `09`)*.
+   For one target the ratio is `K1(sqrt(p) r) / K1(1e-4)`, about `1e-4 * K1(sqrt(p) r)`: the slow-down is 0.006 % at
+   `r = L`, 0.1 % at `0.1 L` and 1 % at `0.01 L`. The linear field has no target, so the speed is constant there.
 5. Move: `x <- x + v(x) * dt * (cos h, sin h)`, and time advances by `dt`. The walk stops when `t >= T_max`.
 
-Consequence *(derived)*: away from the target the speed is `s` to within about `1e-5`. The chemotactic
-direction does not depend on `target_L` for a single target. The decay length therefore enters the
-likelihood only through the speed factor, which is negligible. For several targets, `target_L` does change
-the direction, through the relative weights `Q_i K1(r_i / L)`.
+Where the gradient underflows to zero in floating point (`sqrt(p) r` above about 700, which `direct` mode reaches), the direction is
+computed from scaled Bessel functions.
+
+Two consequences:
+
+- For one target the direction does not depend on the decay length, so turns carry no information about `target_L`. For several
+  targets it does, through the weights `K1(r_i / L)`.
+- The speed only sets the unit of length: scaling `s`, `target_L` and all positions together changes nothing. In noise-free walks
+  the longest of the recorded steps equals `s` (median relative difference 5e-5).
 
 ## 3. Parameters, priors and prior SDs
 
@@ -51,26 +55,26 @@ the direction, through the relative weights `Q_i K1(r_i / L)`.
 | older experimental (`NN/experimental`, `NN/experimental_direct`) | same 4 | `s` up to 0.5, `target_L` [4,8] or [1,80] | — |
 | linear field (`myNPE.py`, `NN/posterior_trans`) | kappa, d_tau | [1,8], [0.01,0.15] | — |
 
-Prior SDs are `(high - low) / sqrt(12)` *(computed)*. The validation scripts compare RMSE against the
+Prior SDs are `(high - low) / sqrt(12)`. The validation scripts compare RMSE against the
 "prior midpoint" RMSE, which equals the prior SD.
 
 Other simulator settings in the trained configs: `T_max = 49` for 50 samples at integer times (multi-target),
 `T_max = 50` (experimental), `T_max = 399` (`multitarget_summary_400`). The NK starts at the origin with a
 uniform random heading. The experimental model starts at `(-d, 0)` with heading 0 (`theta_init = 0`).
 
-## 4. Multi-target scenes (verified, `multitarget_model.py` 258–303)
+## 4. Multi-target scenes (`simulate_scene`)
 
 - 1–5 targets, placed uniformly by area in a disk of `radius = 80` around the NK start.
   This radius is the "80 µm" in the readme.
-- The radius is used directly as simulator distance. It is not converted from µm *(verified in code)*.
+- The radius is used directly as simulator distance. It is not converted from µm. It came from mislabelled tracks (`08`).
 
-## 5. Observation encodings (verified, `multitarget_model.py`)
+## 5. Observation encodings (`multitarget_model.py`)
 
 Positions are linearly interpolated to `sequence_length = 50` times.
 
-- **Raw** (`encode_observation`, lines 75–102): 50 × (x, y, t) relative to the start, followed by five
+- **Raw** (`encode_observation`): 50 × (x, y, t) relative to the start, followed by five
   distance-sorted target slots (x, y, presence). Length 165.
-- **Summary** (`encode_summary`, lines 105–255): 57 invariant statistics, in this order.
+- **Summary** (`encode_summary`): 57 invariant statistics, in this order.
   - turning: `mean_cos, w_mean_cos, std_cos, mean_cos2, mean_cos_lag2, mean_cos_lag3, frac_straight,
     frac_sharp, fast_mean_cos, fast_std_abs` (10)
   - turn-angle quantiles at 10, 25, 50, 75, 90 % (5)
@@ -81,10 +85,9 @@ Positions are linearly interpolated to `sequence_length = 50` times.
   - chemotaxis: for each reference length in (2, 8, 25, 70), five values `cos_align, cos_align_end,
     slope, corr, cos_gain` (20)
 
-## 6. Units and time (verified in code, open in meaning)
+## 6. Units and time
 
 - Simulator distance units are used for the multi-target radius, the experimental initial distances and
   the decay length. The experimental trainer feeds the observed micrometre distances in as simulator units.
-- `s` is distance per simulation time unit. Time is normalised, so `s` is not automatically a speed in
-  seconds. The readme says experimental durations need calibration. The MFPT comparison uses a separate
-  scale of about 15 µm per simulator unit for one pair. See `08`.
+- `s` is distance per simulation time unit. Every experimental window is mapped onto 50 units, so a unit lasts
+  `duration_s / 50` seconds and differs between pairs. The number of turns in a window (about 50) is an assumption.

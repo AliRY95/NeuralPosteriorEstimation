@@ -80,7 +80,7 @@ def main() -> None:
     theta = prior.sample((args.n_sim,))
     sampled_distances = np.random.default_rng(seed).choice(distances, size=args.n_sim, replace=True)
     x = simulate_batch(theta, sampled_distances, config).reshape(args.n_sim, -1)
-    builder = posterior_nn(model="maf", z_score_x="independent", z_score_y="independent")
+    builder = posterior_nn(model="maf", z_score_x="independent")
     inference = NPE(prior=prior, density_estimator=builder)
     flow = inference.append_simulations(theta, x).train()
     save_posterior_flattened(

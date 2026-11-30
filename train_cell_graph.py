@@ -1,0 +1,279 @@
+"""Train the cell-graph posterior and compare it with the exact floor.
+
+    python train_cell_graph.py train
+    python train_cell_graph.py evaluate        # writes data/cell_graph.json
+
+The floor is the exact posterior given every turn of every NK cell in the scene
+(``information_limits.exact_cell_posterior``). The same network is also applied to the first NK cell
+alone, which shows what pooling several tracks adds.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+from itertools import repeat
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from cell_graph import OUTPUT_HIGH, OUTPUT_LOW, CellGraphNet, information_gain, summarise
+from cell_scene import (
+    MAX_NK,
+    draw_parameters,
+    simulate_cell_dataset,
+    simulate_cells,
+)
+from information_limits import exact_cell_posterior
+from resumable import cached, configure_torch, fit, split, write_json
+
+TRAIN_SEED, TEST_SEED = 811, 5_000_811
+TEST_NK = (1, 2, 4, 6)
+TEST_TARGETS = (1, 2, 3, 5)
+NAMES = ("kappa", "d_tau", "target_L")
+
+
+def dataset(args, name: str, scenes: int, seed: int, **options) -> dict[str, np.ndarray]:
+    path = args.root / "cache" / f"{name}_{scenes}_{args.samples}.npz"
+    return cached(
+        path,
+        lambda: simulate_cell_dataset(
+            scenes, seed, sequence_length=args.samples, workers=args.workers, **options
+        ),
+    )
+
+
+def as_tensors(data: dict[str, np.ndarray]) -> dict[str, torch.Tensor]:
+    return {
+        key: torch.from_numpy(value if value.dtype == bool else value.astype(np.float32))
+        for key, value in data.items()
+    }
+
+
+def mirrored(batch: dict[str, torch.Tensor], generator) -> dict[str, torch.Tensor]:
+    """Flip a random half of the scenes: the simulator has no preferred handedness."""
+    sign = 1.0 - 2.0 * (torch.rand(len(batch["tracks"]), generator=generator) < 0.5).float()
+    flip = torch.stack((torch.ones_like(sign), sign), dim=-1)
+    return {
+        **batch,
+        "tracks": batch["tracks"] * flip[:, None, None],
+        "targets": batch["targets"] * flip[:, None],
+    }
+
+
+def gains(model, batch) -> dict[str, torch.Tensor]:
+    log_probs = model(*(batch[key] for key in ("tracks", "targets", "nk_mask", "target_mask")))
+    return information_gain(
+        log_probs, batch["nk_theta"][batch["nk_mask"]], batch["lengths"][batch["target_mask"]]
+    )
+
+
+def train(args) -> None:
+    folder = args.root / f"seed{args.seed}"
+    if (folder / "result.json").exists():
+        print(f"{folder.name}: already finished", flush=True)
+        return
+    configure_torch(args.threads)
+    data = as_tensors(dataset(args, "train", args.scenes, TRAIN_SEED))
+    fit_part, val_part = split(args.scenes, args.seed)
+    torch.manual_seed(args.seed)
+    model = CellGraphNet()
+
+    def objective(batch):
+        return -sum(value.mean() for value in gains(model, batch).values())
+
+    def loss(index, generator):
+        return objective(mirrored({key: value[index] for key, value in data.items()}, generator))
+
+    def validation_loss():
+        parts = val_part.split(256)
+        total = [objective({k: v[p] for k, v in data.items()}).item() * len(p) for p in parts]
+        return sum(total) / len(val_part)
+
+    settings = {
+        "seed": args.seed,
+        "scenes": args.scenes,
+        "samples": args.samples,
+        "batch_size": args.batch_size,
+        "learning_rate": args.learning_rate,
+        "epochs": args.epochs,
+    }
+    fit(model, folder, settings, indices=fit_part, loss=loss, validation_loss=validation_loss)
+
+
+def _floor(index, nk_theta, lengths, nk_mask, target_mask, samples, candidates):
+    theta, truth = nk_theta[nk_mask], lengths[target_mask]
+    paths, targets = simulate_cells(theta, truth, TEST_SEED, index, samples)
+    return exact_cell_posterior(paths, targets, theta, truth, candidates=candidates)
+
+
+def floor_data(args, data) -> dict[str, np.ndarray]:
+    def make():
+        columns = (data[key] for key in ("nk_theta", "lengths", "nk_mask", "target_mask"))
+        with ProcessPoolExecutor(max_workers=args.workers) as pool:
+            rows = list(
+                pool.map(
+                    _floor,
+                    range(len(data["lengths"])),
+                    *columns,
+                    repeat(args.samples),
+                    repeat(args.candidates),
+                    chunksize=4,
+                )
+            )
+        merged = {
+            key: np.concatenate([row[key] for row in rows])
+            for key in ("nk_mean", "nk_covered", "length_mean", "length_covered")
+        }
+        merged["length_mean_one_cell"] = np.concatenate([r["length_mean_one_cell"] for r in rows])
+        merged["effective_candidates"] = np.array([r["effective_candidates"] for r in rows])
+        return merged
+
+    name = f"floor_{len(data['lengths'])}_{args.samples}_{args.candidates}.npz"
+    return cached(args.root / "cache" / name, make)
+
+
+def predict(model, data: dict[str, torch.Tensor]):
+    """Means and 90% interval membership of kappa, d_tau (NK nodes) and L (target nodes)."""
+    nk, target = [], []
+    with torch.no_grad():
+        for part in torch.arange(len(data["tracks"])).split(128):
+            log_probs = model(
+                *(data[key][part] for key in ("tracks", "targets", "nk_mask", "target_mask"))
+            )
+            nk.append(log_probs[0])
+            target.append(log_probs[1])
+    nk, target = torch.cat(nk), torch.cat(target)
+    theta, lengths = data["nk_theta"][data["nk_mask"]], data["lengths"][data["target_mask"]]
+    return {
+        "kappa": summarise(nk[:, 0], theta[:, 0], 0),
+        "d_tau": summarise(nk[:, 1], theta[:, 1], 1),
+        "target_L": summarise(target, lengths, 2),
+    }
+
+
+def rmse(error: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(np.square(error))))
+
+
+def evaluate(args) -> None:
+    configure_torch(args.threads)
+    per_cell = args.test_scenes // (len(TEST_NK) * len(TEST_TARGETS))
+    scenes = per_cell * len(TEST_NK) * len(TEST_TARGETS)
+    options = {"nk_counts": TEST_NK, "target_counts": TEST_TARGETS}
+    raw = dataset(args, "test", scenes, TEST_SEED, **options)
+    expected = draw_parameters(scenes, TEST_SEED, **options)
+    if not np.array_equal(raw["lengths"], expected["lengths"]):
+        raise RuntimeError("cached test scenes were made with different settings")
+    floor = floor_data(args, raw)
+    data = as_tensors(raw)
+    alone = {**data, "nk_mask": data["nk_mask"] & (torch.arange(MAX_NK) == 0)}
+
+    folders = sorted(path.parent for path in args.root.glob("seed*/model.pt"))
+    if not folders:
+        raise RuntimeError("no trained model found")
+    networks, networks_alone = [], []
+    for folder in folders:
+        model = CellGraphNet()
+        checkpoint = torch.load(folder / "model.pt", map_location="cpu", weights_only=True)
+        model.load_state_dict(checkpoint["state_dict"])
+        model.eval()
+        networks.append(predict(model, data))
+        networks_alone.append(predict(model, alone))
+
+    nk_mask, target_mask = raw["nk_mask"], raw["target_mask"]
+    nk_scene, target_scene = np.nonzero(nk_mask)[0], np.nonzero(target_mask)[0]
+    nk_count, target_count = nk_mask.sum(1), target_mask.sum(1)
+    truth = {
+        "kappa": raw["nk_theta"][nk_mask][:, 0],
+        "d_tau": raw["nk_theta"][nk_mask][:, 1],
+        "target_L": raw["lengths"][target_mask],
+    }
+    exact = {
+        "kappa": (floor["nk_mean"][:, 0], floor["nk_covered"][:, 0]),
+        "d_tau": (floor["nk_mean"][:, 1], floor["nk_covered"][:, 1]),
+        "target_L": (floor["length_mean"], floor["length_covered"]),
+    }
+    middle = (OUTPUT_LOW + OUTPUT_HIGH) / 2
+
+    def block(name: str, chosen: np.ndarray) -> dict:
+        true = truth[name][chosen]
+        means = np.stack([run[name][0].numpy()[chosen] for run in networks])
+        covered = np.stack([run[name][1].numpy()[chosen] for run in networks])
+        result = {
+            "cells": int(chosen.sum()),
+            "prior_mean_guess": rmse(middle[NAMES.index(name)] - true),
+            "network": rmse(means - true),
+            "network_per_seed": [rmse(mean - true) for mean in means],
+            "network_coverage": float(covered.mean()),
+            "floor": rmse(exact[name][0][chosen] - true),
+            "floor_coverage": float(exact[name][1][chosen].mean()),
+        }
+        if name == "target_L":
+            single = np.stack([run[name][0].numpy()[chosen] for run in networks_alone])
+            result["network_one_nk_cell"] = rmse(single - true)
+            result["floor_one_nk_cell"] = rmse(floor["length_mean_one_cell"][chosen] - true)
+        return result
+
+    report: dict = {
+        "samples": args.samples,
+        "test_scenes": scenes,
+        "seeds": len(folders),
+        "candidates_effective_median": float(np.median(floor["effective_candidates"])),
+        "candidates_effective_1_percent": float(np.quantile(floor["effective_candidates"], 0.01)),
+        "by_nk_count": {},
+        "length_by_nk_and_target_count": {},
+    }
+    for name in ("kappa", "d_tau"):
+        report.setdefault("all", {})[name] = block(name, np.ones(len(nk_scene), dtype=bool))
+        for count in TEST_NK:
+            entry = report["by_nk_count"].setdefault(str(count), {})
+            entry[name] = block(name, nk_count[nk_scene] == count)
+    several = target_count[target_scene] >= 2
+    report["all"]["target_L_one_target"] = block("target_L", ~several)
+    report["all"]["target_L_several_targets"] = block("target_L", several)
+    for count in TEST_NK:
+        chosen = several & (nk_count[target_scene] == count)
+        report["by_nk_count"][str(count)]["target_L_several_targets"] = block("target_L", chosen)
+        for targets in TEST_TARGETS:
+            chosen = (nk_count[target_scene] == count) & (target_count[target_scene] == targets)
+            key = f"{count} NK, {targets} targets"
+            report["length_by_nk_and_target_count"][key] = block("target_L", chosen)
+    steps = np.linalg.norm(np.diff(raw["tracks"][nk_mask], axis=1), axis=-1).max(axis=1)
+    error = np.abs(steps / raw["nk_theta"][nk_mask][:, 2] - 1)
+    report["speed_from_longest_step"] = {
+        "median_relative_error": float(np.median(error)),
+        "99_percent": float(np.quantile(error, 0.99)),
+    }
+    write_json(args.report, report)
+    for title, entry in (*report["all"].items(), *report["by_nk_count"].items()):
+        rows = entry.items() if title in report["by_nk_count"] else [(title, entry)]
+        for name, values in rows:
+            label = f"{title} NK: {name}" if title in report["by_nk_count"] else name
+            shown = {k: round(v, 4) for k, v in values.items() if isinstance(v, (int, float))}
+            print(f"{label:34s} {shown}")
+    print(f"wrote {args.report}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("train", "evaluate"))
+    parser.add_argument("--root", type=Path, default=Path("artifacts/cell_graph"))
+    parser.add_argument("--report", type=Path, default=Path("data/cell_graph.json"))
+    parser.add_argument("--samples", type=int, default=50)
+    parser.add_argument("--scenes", type=int, default=40_000)
+    parser.add_argument("--test-scenes", type=int, default=1600)
+    parser.add_argument("--candidates", type=int, default=8192)
+    parser.add_argument("--batch-size", type=int, default=128)
+    parser.add_argument("--learning-rate", type=float, default=1e-3)
+    parser.add_argument("--epochs", type=int, default=25)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--threads", type=int, default=8)
+    args = parser.parse_args()
+    train(args) if args.command == "train" else evaluate(args)
+
+
+if __name__ == "__main__":
+    main()

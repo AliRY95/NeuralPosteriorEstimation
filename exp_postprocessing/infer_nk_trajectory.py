@@ -76,7 +76,7 @@ def infer(
     sample_count: int = 2_000,
     seed: int = 123,
 ) -> tuple[str, pd.DataFrame, torch.Tensor]:
-    """Load a transformer posterior and infer parameters for one trajectory."""
+    """Load a saved single-target posterior and infer parameters for one trajectory."""
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     if checkpoint.get("field_type") == "multi_target_cancer":
         raise ValueError(
@@ -103,7 +103,7 @@ def infer(
     if not is_flattened and trans_cfg is None:
         raise KeyError("Transformer checkpoint missing trans_cfg")
     if len(theta_min) not in (2, 3, 4):
-        raise ValueError("This script expects a two- or three-parameter checkpoint")
+        raise ValueError("This script expects a checkpoint with two, three or four parameters")
     if is_flattened:
         input_length = int(checkpoint["input_length"])
         if input_length % 3:
@@ -149,7 +149,7 @@ def infer(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--checkpoint", type=Path, default=Path("NN/posterior_trans.pt"))
+    parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument(
         "--input",
         type=Path,

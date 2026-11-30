@@ -7,13 +7,13 @@ from exp_postprocessing.infer_multitarget_trajectory import infer as infer_multi
 from exp_postprocessing.infer_multitarget_trajectory import load_scene
 from exp_postprocessing.infer_nk_trajectory import infer
 from multitarget_model import (
-    INPUT_LENGTH,
     MAX_TARGETS,
     SUMMARY_INPUT_LENGTH,
     encode_observation,
     encode_summary,
     raw_input_length,
     simulate_dataset,
+    simulate_scene,
 )
 
 
@@ -24,7 +24,7 @@ def test_encoding_is_translation_and_target_order_invariant():
     x = encode_observation(times, positions, targets)
     shifted = encode_observation(times, positions + 7, targets[::-1] + 7)
     np.testing.assert_array_equal(x, shifted)
-    assert x.shape == (INPUT_LENGTH,)
+    assert x.shape == (raw_input_length(),)
     np.testing.assert_allclose(x[:3], [0, 0, 0])
     np.testing.assert_allclose(x[147:150], [2, 1, 1])
     target_features = x[150:].reshape(MAX_TARGETS, 3)
@@ -89,7 +89,7 @@ def test_scene_loader_uses_shared_coordinate_frame(tmp_path):
     pd.DataFrame({"frame": [0, 1], "x": [10, 12], "y": [20, 20]}).to_csv(trajectory, index=False)
     pd.DataFrame({"x": [15], "y": [23]}).to_csv(targets, index=False)
     scene = load_scene(trajectory, targets, radius=80)
-    assert scene.shape == (1, INPUT_LENGTH)
+    assert scene.shape == (1, raw_input_length())
     torch.testing.assert_close(scene[0, 150:153], torch.tensor([5, 3, 1.0]))
 
 
@@ -215,7 +215,7 @@ def test_flattened_nsf_save_and_load_roundtrip(tmp_path):
     from restartNetwork import load_posterior_flattened, save_posterior_flattened
 
     prior = BoxUniform(torch.zeros(4), torch.ones(4))
-    builder = posterior_nn(model="nsf", z_score_x="independent", z_score_y="independent")
+    builder = posterior_nn(model="nsf", z_score_x="independent")
     flow = builder(torch.rand(8, 4), torch.rand(8, SUMMARY_INPUT_LENGTH))
     ckpt = save_posterior_flattened(
         tmp_path,
@@ -235,3 +235,18 @@ def test_flattened_nsf_save_and_load_roundtrip(tmp_path):
             flow.eval().log_prob(theta.unsqueeze(0), x),
             loaded_flow.eval().log_prob(theta.unsqueeze(0), x),
         )
+
+
+def test_scene_simulation_matches_the_dataset_and_walks_share_targets():
+    theta = np.array([[2.0, 0.2, 20.0, 0.8], [3.0, 0.25, 10.0, 1.2]], dtype=np.float32)
+    options = {"radius": 80, "target_L_mode": "physical_length", "turn_bias_mode": "wrapped"}
+    raw = simulate_dataset(theta, [2, 3], seed=9, feature_mode="raw", **options)
+    for index, count in enumerate((2, 3)):
+        path, targets = simulate_scene(theta[index], count, 9, index, **options)
+        times = np.arange(50.0)
+        positions = np.column_stack([np.interp(times, path.t, axis) for axis in (path.x, path.y)])
+        np.testing.assert_array_equal(encode_observation(times, positions, targets), raw[index])
+        first, same = (simulate_scene(theta[0], count, 9, index, walk=w, **options) for w in (0, 1))
+        np.testing.assert_array_equal(first[1], targets)
+        np.testing.assert_array_equal(same[1], targets)
+        assert not np.array_equal(first[0].x[:5], same[0].x[:5])

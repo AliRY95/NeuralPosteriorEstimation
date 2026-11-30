@@ -6,7 +6,7 @@ import torch
 
 from exp_postprocessing import experimental_trajectories, plot_nk_observations
 from exp_postprocessing import prepare_experimental_model_data as model_data
-from test.posterior_test import plot_accuracy_results, plot_mfpt_results
+from posterior_evaluation import plot_accuracy_results, plot_mfpt_results
 
 
 def test_extraction_defaults_to_experimental_data(tmp_path, monkeypatch):
@@ -61,8 +61,8 @@ def test_evaluation_plots_default_to_plot_directory(tmp_path, monkeypatch):
     values = torch.tensor([[1.0, 2.0], [2.0, 3.0]])
     estimates = [torch.tensor([1.1, 2.1]), torch.tensor([2.1, 3.1])]
     uncertainty = [torch.tensor([0.1, 0.1]), torch.tensor([0.1, 0.1])]
-    plot_accuracy_results("data/results.csv", values, estimates, uncertainty, 2)
-    plot_mfpt_results("data/results.csv", [1, 2], [1.1, 2.1], [0.1, 0.1])
+    plot_accuracy_results(values, estimates, uncertainty, 2)
+    plot_mfpt_results([1, 2], [1.1, 2.1], [0.1, 0.1])
     assert {path.name for path in (tmp_path / "plot").glob("*.pdf")} == {
         "accuracy_plot_kappa.pdf",
         "accuracy_plot_d_tau.pdf",

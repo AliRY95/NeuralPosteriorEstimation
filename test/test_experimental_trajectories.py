@@ -45,4 +45,16 @@ def test_classify_tracks_labels_most_mobile_as_nk():
 
     labels = classify_tracks([slow, fast], nk_fraction=0.5)
 
-    assert labels == {1: "target", 2: "NK"}
+    assert labels == {"ch0_cell1": "target", "ch0_cell2": "NK"}
+
+
+def test_labels_do_not_leak_between_channels_that_reuse_an_id():
+    # Both channels have a track number 1. Only the fast one is an NK cell.
+    fast = Track(0, 1, [Detection(0, 0, 0, 1, 1), Detection(1, 10, 0, 1, 1)])
+    slow = Track(1, 1, [Detection(0, 0, 0, 1, 1), Detection(1, 1, 0, 1, 1)])
+
+    labels = classify_tracks([fast, slow], nk_fraction=0.5)
+
+    assert labels == {"ch0_cell1": "NK", "ch1_cell1": "target"}
+    with pytest.raises(ValueError, match="unique"):
+        classify_tracks([fast, fast])

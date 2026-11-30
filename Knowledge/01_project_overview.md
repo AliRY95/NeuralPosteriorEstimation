@@ -1,55 +1,49 @@
 # 01 Project overview
 
-> Agent note: written by an AI agent on 2026-11-29 from reading the code, the readme and the output files.
-> Last checked: 2026-11-29. Verify before relying on it.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
 
 ## What the project is
 
-Simulation-based inference (SBI) of how natural killer (NK) cells move towards target cells.
-The working assumption is that the targets are cancer cells, because the code calls the
-chemoattractant field the "cancer field" *(inferred from naming)*.
+Simulation-based inference of how natural killer (NK) cells move towards target cells, presumably cancer cells (the code
+calls the chemoattractant field the "cancer field").
 
-- **Forward model.** An NK cell is a correlated random walker. Its turning is biased towards a
-  chemoattractant field that the stationary targets emit. The field is a sum of modified Bessel
-  kernels, `K0`. Details are in `02_model_and_parameters.md`.
-- **Inference.** Neural posterior estimation (NPE) from the `sbi` package. Simulations from the prior
-  train a conditional density estimator (MAF or NSF). The posterior for `(kappa, d_tau, target_L, s)`
-  is then sampled given an observed trajectory and its target positions.
-- **Data.** Time-lapse Nikon ND2 recordings. Three recordings, all "Donor 1, No Treatment",
-  101 frames, four channels, 512 × 512 pixels, roughly 180 s per frame *(verified from the files)*.
-- **Checks.** Mean first passage time (MFPT) comparisons between simulated and observed trajectories,
-  and synthetic validation of posterior coverage and RMSE.
+- **Forward model.** An NK cell is a random walker whose turns are biased towards the gradient of a chemoattractant that
+  stationary targets emit. See `02`.
+- **Inference.** Neural posterior estimation (NPE) with the `sbi` package: simulate from the prior, train a conditional density
+  for `(kappa, d_tau, target_L, s)`, sample it for an observed track and its targets. Training is single-round.
+- **Data.** Three Nikon ND2 recordings (Donor 1, no treatment). The cell types in them are a guess. See `05` and `08`.
+- **Limits.** How accurate any such inference can be is computed exactly. See `09`.
 
-## How the project developed (from the git history)
+## Where it stands (2026-11-29)
 
-1. Single-target linear-field walker and MAF/transformer posteriors (`myNPE.py`, `restartNetwork.py`).
-2. Single-target cancer field with a Bessel kernel. The analytical gradient and adaptive speed were added.
-3. Experimental pipeline: ND2 → tracks → NK/target pairs → fixed-target coordinates → inference → MFPT check.
-4. Multi-target model with 1–5 stationary targets, summary-statistic and raw encodings, validation scripts.
-   This is the latest commit, `Multi Target Support`, and the code added after it is part of `ed3749a`.
+| parameter | existing 50-sample network | exact floor | 400-sample network | exact floor |
+|---|---|---|---|---|
+| kappa | 0.475 | 0.380 | 0.201 | 0.154 |
+| d_tau | 0.0501 | 0.0467 | 0.0279 | 0.0220 |
+| target_L, 1 target | 22.9 | 22.4 (prior SD 22.8) | 22.9 | 22.4 (prior SD 22.8) |
+| target_L, 2–5 targets | 21.4–23.9 | 21.3 | 19.4–21.0 | 16.4 |
 
-## Where it stands (as of 2026-11-29)
+- Numbers are RMSE of the posterior mean on simulated scenes. `s` is read off almost exactly from noise-free walks.
+- Compare a network with its floor by two measures, `09`: how far its RMSE is above the floor, and which share of the reduction in variance
+  it achieves. At 50 samples the summary network achieves 90 % for `kappa`, 73 % for `d_tau` and 38 % for `target_L` (2–5 targets). At 400
+  samples 98 %, 90 % and about 47 %. `target_L` has the most left to learn, but with one target there is nothing to learn.
+- A graph embedding of the scene is **not better** than the summaries for these three parameters (one seed so far, `10`).
+- Two graph networks exist: one for the same problem as the summaries, and one on a graph of cells with their own parameters (`10`).
+- Nothing can be inferred from the measured tracks yet. They do not resemble the model: localisation noise on nearly still cells, and
+  tracking errors. See `08`.
 
-- The multi-target summary model is the most complete model. Its validation RMSE is good for `s`
-  (about 0.006), moderate for `kappa` (about 0.48), weak for `d_tau` (about 0.050 against a prior SD of
-  0.058) and no better than the prior for `target_L` (about 22.8 against a prior SD of 22.8). Numbers are
-  in `06_results_on_disk.md`.
-- The readme says the results do not establish experimental validity. Open items named there: calibrating
-  time and speed units to the experiment, the NK/target labels (which are a mobility-based guess), and the
-  identifiability of the decay length.
-- The Cramér–Rao benchmark (`09`) and the GNN/sbi investigation (`10`) were added on 2026-11-29.
+## History
+
+1. Single target, linear field, MAF and transformer (`myNPE.py`).
+2. Single target, cancer field (Bessel kernel).
+3. Experimental pipeline: ND2 → tracks → NK/target pairs → inference → first-passage comparison.
+4. Multi-target model with summary statistics (latest of the user's commits).
+5. 2026-11-29: information limits, graph network, bug fixes.
 
 ## Glossary
 
-- **NK**: natural killer (immune) cell. The walker.
-- **Target**: stationary source of the chemoattractant, presumably a cancer cell *(inferred)*.
-- **kappa**: concentration of the von Mises turning distribution. Higher means straighter walks.
-- **d_tau** (`d_τ`): chemotactic sensitivity. How strongly the mean turn points towards the target direction.
-- **target_L** (`L`): decay length of the field, in simulator distance units. How it maps to the
-  parameter `p` depends on `target_L_mode`. See `02`.
-- **s**: speed, in distance units per simulation time unit.
-- **NPE / SNPE**: neural posterior estimation (sequential variants are named SNPE). The code trains
-  single-round NPE from the prior, not sequentially *(verified: no sequential loop in the code)*.
-- **MAF / NSF**: masked autoregressive flow / neural spline flow, the density estimators used.
-- **MFPT**: mean first passage time to a capture radius around a target.
-- **ND2**: Nikon microscopy file format.
+- **kappa**: concentration of the turn angles; higher means straighter walks.
+- **d_tau**: how strongly the mean turn points towards the gradient.
+- **target_L**: decay length of the field (in `physical_length` mode). **s**: speed, per simulation time unit.
+- **NPE**: neural posterior estimation. **MAF**, **NSF**: masked autoregressive and neural spline flows.
+- **MFPT**: mean first passage time. **Exact floor**: see `09`.

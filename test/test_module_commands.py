@@ -19,10 +19,14 @@ CODE_ROOT = Path(__file__).resolve().parents[1]
         "exp_postprocessing.infer_nk_trajectory",
         "exp_postprocessing.infer_multitarget_trajectory",
         "exp_postprocessing.compare_experimental_mfpt",
-        "test.test_mfpt",
+        "exp_postprocessing.check_tracks",
         "test.validate_multitarget",
         "test.compare_single_target_models",
         "train_multitarget_model",
+        "train_gnn_comparison",
+        "train_cell_graph",
+        "information_limits",
+        "myNPE",
     ],
 )
 def test_module_command_help(module):

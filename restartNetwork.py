@@ -39,14 +39,14 @@ def load_posterior_flattened(path: str | Path, prior: BoxUniform):
     )
     if flow_model not in ("maf", "nsf", "mdn", "made"):
         raise ValueError(f"Unsupported flattened density estimator: {flow_model!r}")
-    builder = posterior_nn(model=flow_model, z_score_x="independent", z_score_y="independent")
+    builder = posterior_nn(model=flow_model, z_score_x="independent")
     batch_x = torch.zeros(2, int(input_length))
     batch_theta = torch.zeros(2, prior.sample((1,)).shape[-1])
     density_estimator = builder(batch_theta, batch_x)
     state_dict = checkpoint.get("flow_state_dict")
     if state_dict is None:
         raise KeyError("Flattened checkpoint missing 'flow_state_dict'.")
-    density_estimator.load_state_dict(state_dict, strict=False)
+    density_estimator.load_state_dict(state_dict, strict=True)
     inference = NPE(prior=prior, density_estimator=builder)
     posterior = inference.build_posterior(density_estimator, sample_with="mcmc")
     print(f"[LOAD] Flattened {flow_model.upper()} posterior loaded from {path}")
@@ -97,7 +97,7 @@ def load_posterior_transformer(path: str | Path, prior: BoxUniform):
     - flow_state_dict
     - embed_state_dict
     - trans_cfg
-    - input_length (flattened xy length = 2*T)
+    - input_length (flattened length, 3 * sequence length: x, y and normalized time)
     """
     path = Path(path)
     if path.is_dir():
@@ -153,7 +153,6 @@ def load_posterior_transformer(path: str | Path, prior: BoxUniform):
         model="maf",
         embedding_net=embedding_trans,
         z_score_x="independent",
-        z_score_y="independent",
     )
 
     # Prepare example batches to build network (match sbi signature discovered earlier)
@@ -176,7 +175,6 @@ def load_posterior_transformer(path: str | Path, prior: BoxUniform):
         model="maf",
         embedding_net=embedding_trans,
         z_score_x="independent",
-        z_score_y="independent",
     )
     inference = NPE(prior=prior, density_estimator=builder_for_npe)
     posterior = inference.build_posterior(density_estimator)
@@ -202,7 +200,7 @@ def save_posterior_transformer(
     - embedding/projection module state_dict (for transformer front-end)
     - minimal metadata: prior bounds, input length, transformer config
 
-    If a directory path is given, writes to 'posterior_trans.pt'. Returns final checkpoint path.
+    If a directory is given, writes 'posterior_trans_<field_type>.pt' there. Returns the path.
 
     Args:
         field_type: Type of field used for training ("linear" or "cancer")

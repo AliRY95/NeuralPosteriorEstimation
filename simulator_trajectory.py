@@ -1,24 +1,26 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.special import kv
-
-Field = Callable[[float, float], float]
-Gradient = Callable[[float, float], tuple[float, float]]
+from scipy.special import k1e, kv
 
 _ADAPTIVE_SPEED_GRAD_EPS = 1e-4
+_LINEAR_SLOPE = 0.01
+_FIELD_CORE_RADIUS = np.sqrt(1e-5)
+# Below this magnitude the Bessel gradient is about to underflow to zero.
+_GRADIENT_UNDERFLOW = 1e-290
 
 
 @dataclass(frozen=True, slots=True)
 class Target:
-    """A stationary chemoattractant source."""
+    """A stationary chemoattractant source. ``length`` overrides the shared target_L."""
 
     x: float
     y: float
     strength: float
+    length: float | None = None
 
 
 def _targets_from_config(config: dict) -> tuple[Target, ...]:
@@ -34,7 +36,15 @@ def _targets_from_config(config: dict) -> tuple[Target, ...]:
             strength = entry.get("Q", config.get("target_Q"))
             if strength is None:
                 raise ValueError("each target needs Q or a shared target_Q")
-            targets_list.append(Target(float(entry["x"]), float(entry["y"]), float(strength)))
+            length = entry.get("L")
+            targets_list.append(
+                Target(
+                    float(entry["x"]),
+                    float(entry["y"]),
+                    float(strength),
+                    None if length is None else float(length),
+                )
+            )
         targets = tuple(targets_list)
     else:
         targets = (
@@ -52,9 +62,10 @@ def _targets_from_config(config: dict) -> tuple[Target, ...]:
     return targets
 
 
-def _cancer_parameter(theta: dict, config: dict) -> float:
+def _cancer_parameter(theta: dict, config: dict, length: float | None = None) -> float:
+    """Field parameter p of a source: from its own length, or from the shared target_L."""
     mode = config.get("target_L_mode", "legacy")
-    value = float(theta["target_L"])
+    value = float(theta["target_L"] if length is None else length)
     if mode == "direct":
         parameter = value
     elif mode == "physical_length":
@@ -68,6 +79,14 @@ def _cancer_parameter(theta: dict, config: dict) -> float:
     if not np.isfinite(parameter) or parameter <= 0:
         raise ValueError("cancer field parameter must be finite and positive")
     return parameter
+
+
+def _source_parameters(theta: dict, config: dict, targets: Sequence[Target]) -> tuple[float, ...]:
+    return tuple(_cancer_parameter(theta, config, target.length) for target in targets)
+
+
+def _per_target(parameter: float | Sequence[float], targets: Sequence[Target]) -> Sequence[float]:
+    return [parameter] * len(targets) if np.isscalar(parameter) else parameter
 
 
 ################################################################################
@@ -115,47 +134,28 @@ class Trajectory:
 
 
 ################################################################################
-# Miscellaneous functions
+# Chemoattractant fields
 ################################################################################
-# Default chemo-attractant field and gradient
-def default_field(x: float, y: float) -> float:
-    """Simple linear chemo-attractant field C(x, y) = 0.01 x."""
-    return 0.01 * x
+def linear_field(x: float, y: float) -> float:
+    """Simple linear chemoattractant field C(x, y) = 0.01 x."""
+    return _LINEAR_SLOPE * x
 
 
-# Cancer-like Gaussian chemo-attractant field
-# This is origin-centered; modify by shifting the input coordinates (x, y) to change the center.
 def cancer_field(x: float, y: float, x0: float, y0: float, Q: float, lmbda: float) -> float:
     """
-    Chemo-attractant field with a peak at (x0, y0).
-    Uses modified Bessel function K0 which decreases with distance.
-    Lambda controls the decay rate - larger lambda means faster decay.
+    Concentration of one stationary source at (x0, y0): Q / (2 pi) * K0(sqrt(lmbda) * r).
+
+    K0 diverges at the source, so the value is capped at its level on a small core radius. A larger
+    lmbda means faster decay. Walkers use the gradient; only plots use the concentration.
     """
-    r_squared = (x - x0) ** 2 + (y - y0) ** 2
-    # Avoid singularity at target location
-    if r_squared < 1e-5:
-        return Q / (2.0 * np.pi)  # Maximum concentration at target
-
-    r = np.sqrt(r_squared)
-    # For K0, we want argument to grow with distance for proper decay
-    # Using sqrt(lambda) * r so larger lambda → faster decay
-    arg = np.sqrt(lmbda) * r
-
-    # K0 diverges at 0 and decays exponentially for large arguments
-    # This gives us a peak at the target and decay away from it
-    return Q / (2.0 * np.pi) * kv(0, arg)
+    r = max(np.hypot(x - x0, y - y0), _FIELD_CORE_RADIUS)
+    return Q / (2.0 * np.pi) * kv(0, np.sqrt(lmbda) * r)
 
 
-# Cancer-like Gaussian chemo-attractant field gradient
-# This is origin-centered; modify by shifting the input coordinates (x, y) to change the center.
 def cancer_field_gradient(
     x: float, y: float, x0: float, y0: float, Q: float, lmbda: float
 ) -> tuple[float, float]:
-    """
-    Gradient of chemo-attractant field with a peak at (x0, y0).
-    Uses modified Bessel function K0 which decreases with distance.
-    Lambda controls the decay rate - larger lambda means faster decay.
-    """
+    """Gradient of :func:`cancer_field`; undefined exactly at the source."""
     r_squared = (x - x0) ** 2 + (y - y0) ** 2
     r = np.sqrt(r_squared)
     if r == 0:
@@ -166,30 +166,42 @@ def cancer_field_gradient(
     return grad * (x - x0) / r, grad * (y - y0) / r
 
 
-def cancer_fields(x: float, y: float, targets: Sequence[Target], parameter: float) -> float:
-    """Sum the concentration of stationary sources."""
+def cancer_fields(
+    x: float, y: float, targets: Sequence[Target], parameter: float | Sequence[float]
+) -> float:
+    """Sum the concentration of stationary sources with a shared parameter or one for each."""
     return sum(
-        cancer_field(x, y, target.x, target.y, target.strength, parameter) for target in targets
+        cancer_field(x, y, target.x, target.y, target.strength, p)
+        for target, p in zip(targets, _per_target(parameter, targets), strict=True)
     )
 
 
 def cancer_fields_gradient(
-    x: float, y: float, targets: Sequence[Target], parameter: float
+    x: float, y: float, targets: Sequence[Target], parameter: float | Sequence[float]
 ) -> tuple[float, float]:
     """Sum the source gradients; undefined exactly at any source center."""
     gradients = [
-        cancer_field_gradient(x, y, target.x, target.y, target.strength, parameter)
-        for target in targets
+        cancer_field_gradient(x, y, target.x, target.y, target.strength, p)
+        for target, p in zip(targets, _per_target(parameter, targets), strict=True)
     ]
     return sum(g[0] for g in gradients), sum(g[1] for g in gradients)
 
 
-# Central finite-difference approximation of gradient
-def central_gradient(C: Field, x: float, y: float, h: float = 1e-3) -> tuple[float, float]:
-    """Central finite-difference approximation of ∇C."""
-    dCdx = (C(x + h, y) - C(x - h, y)) / (2.0 * h)
-    dCdy = (C(x, y + h) - C(x, y - h)) / (2.0 * h)
-    return dCdx, dCdy
+def _distant_gradient_direction(
+    x: float, y: float, targets: Sequence[Target], parameter: float | Sequence[float]
+) -> tuple[float, float]:
+    """Direction of the summed gradient where the gradient itself underflows to zero.
+
+    The common factor exp(-smallest argument) is dropped, which leaves the direction unchanged.
+    """
+    offsets = np.array([(target.x - x, target.y - y) for target in targets])
+    distances = np.hypot(offsets[:, 0], offsets[:, 1])
+    roots = np.sqrt(_per_target(parameter, targets))
+    arguments = roots * distances
+    weights = np.array([target.strength for target in targets]) * roots * k1e(arguments)
+    weights *= np.exp(arguments.min() - arguments)
+    direction = (weights / distances) @ offsets
+    return float(direction[0]), float(direction[1])
 
 
 ################################################################################
@@ -205,17 +217,19 @@ def simulate_codling_walk(
     theta keys:
     - kappa (float): concentration parameter of von Mises turn angle distribution
     - d_tau (float): chemo sensitivity parameter for biasing turn angles
-    - target_L (float): chemo decay length scale for cancer field
+    - target_L (float): cancer-field parameter, interpreted according to target_L_mode
 
     config keys:
     - T_max (float): total simulation horizon (time units). Default: 100.0
     - field_type (str): chemo-attractant field type. Default: linear field 0.01·x
-    - targets: list of {"x", "y", "Q"} stationary sources; Q can fall back to target_Q.
+    - targets: list of {"x", "y", "Q", "L"} stationary sources; Q can fall back to target_Q and L to
+      theta["target_L"]. L is interpreted according to target_L_mode.
       If omitted, use the legacy target_x0, target_y0 and target_Q keys.
     - target_L_mode: "direct", "physical_length", or "legacy" (default).
     - turn_bias_mode: "wrapped" or "legacy" (default).
-    - s (float): speed (distance units per time unit). Default: 1.0
-    - lambda (float): Poisson turn rate λ (events per unit time). Default: 0.5
+    - s (float): speed (distance units per time unit). In the cancer field the walker slows down
+      and stops close to a target; in the linear field the speed is constant. Default: 1.0
+    - lambda_ (float): Poisson turn rate λ (events per unit time). Default: 0.5
     - theta_init (float|None): initial heading in radians; None draws uniformly.
     - seed (int|None): RNG seed for reproducible trajectory. Default: None
     """
@@ -241,25 +255,23 @@ def simulate_codling_walk(
         rng = np.random.default_rng(config.get("seed"))
 
     if field_type == "cancer":
-        L = _cancer_parameter(theta, config)
         targets = _targets_from_config(config)
+        parameters = _source_parameters(theta, config, targets)
 
         def gradC(x, y):
-            return cancer_fields_gradient(x, y, targets, L)
+            return cancer_fields_gradient(x, y, targets, parameters)
 
-        max_grad = (
-            max(target.strength for target in targets)
-            / (2.0 * np.pi)
-            * np.sqrt(L)
-            * kv(1, _ADAPTIVE_SPEED_GRAD_EPS)
+        max_grad = max(
+            target.strength / (2.0 * np.pi) * np.sqrt(p) * kv(1, _ADAPTIVE_SPEED_GRAD_EPS)
+            for target, p in zip(targets, parameters, strict=True)
         )
     elif field_type == "linear":
         targets = ()
 
         def gradC(x, y):
-            return central_gradient(default_field, x, y, 1e-5)
+            return _LINEAR_SLOPE, 0.0
 
-        max_grad = 0.01
+        max_grad = np.inf  # no target, so no slow-down near one
     else:
         raise ValueError(f"Unknown field_type: {field_type!r}")
 
@@ -285,9 +297,11 @@ def simulate_codling_walk(
         else:
             dCdx, dCdy = gradC(x, y)
             grad_mag = np.hypot(dCdx, dCdy)
+            if targets and grad_mag < _GRADIENT_UNDERFLOW:
+                dCdx, dCdy = _distant_gradient_direction(x, y, targets, parameters)
 
-        # Adaptive speed: slower when gradient is high (near target)
-        # Speed decreases as gradient increases beyond threshold
+        # Adaptive speed: the walker slows down as the gradient approaches its threshold next to
+        # a target, and stops beyond it.
         current_speed = 0.0 if grad_mag > max_grad else np.exp(-grad_mag / max_grad) * s
 
         theta_pref = heading if dCdx == 0.0 and dCdy == 0.0 else np.arctan2(dCdy, dCdx)
@@ -334,8 +348,8 @@ def simulate_population(
     - T_max (float): total simulation horizon (time units). Default: 100.0
     - field_type (str): chemo-attractant field type. Default: linear field 0.01·x
     - targets: list of stationary cancer sources, or legacy target_x0/target_y0/target_Q.
-    - s (float): constant speed (distance units per time unit). Default: 1.0
-    - lambda (float): Poisson turn rate λ (events per unit time). Default: 0.5
+    - s (float): speed (distance units per time unit), see simulate_codling_walk. Default: 1.0
+    - lambda_ (float): Poisson turn rate λ (events per unit time). Default: 0.5
     - theta_init (float|None): initial heading in radians; None draws uniformly.
     - seed (int|None): RNG seed for reproducible trajectory. Default: None
     """
@@ -432,6 +446,11 @@ def first_target_passage_time(
     return None
 
 
+def _stopping_target(config: dict) -> tuple[Target, ...]:
+    length = config["targets"][0].get("L") if "targets" in config else None
+    return (Target(0.0, 0.0, 1.0, None if length is None else float(length)),)
+
+
 def cancer_stopping_radius(theta: dict, config: dict) -> float:
     """
     Distance from the target at which simulate_codling_walk's adaptive-speed
@@ -443,8 +462,8 @@ def cancer_stopping_radius(theta: dict, config: dict) -> float:
     """
     if "targets" in config and len(config["targets"]) != 1:
         raise ValueError("a single stopping radius is not defined for multiple target fields")
-    L = _cancer_parameter(theta, config)
-    return _ADAPTIVE_SPEED_GRAD_EPS / np.sqrt(L)
+    (parameter,) = _source_parameters(theta, config, _stopping_target(config))
+    return _ADAPTIVE_SPEED_GRAD_EPS / np.sqrt(parameter)
 
 
 def mean_first_passage_time(
@@ -515,270 +534,9 @@ def mean_first_passage_time(
     }
 
 
-def population_simple_summary(
-    theta: dict,
-    config: dict,
-) -> np.ndarray:
-    """
-    Compute a simple 2-dimensional summary statistic for a population of walkers.
-
-    Returns a summary vector of shape (2,) containing:
-    1. Mean displacement along the x-axis (chemotactic gradient direction)
-    2. Mean cosine of turn angles (indicator of directional persistence)
-    """
-    # Simulate population of trajectories
-    trajectories = simulate_population(theta=theta, config=config)
-
-    pull_x = []  # Net displacement along chemotactic gradient (x-axis)
-    cos_turns = []  # Cosine of consecutive turn angles
-
-    for traj in trajectories:
-        # Measure net displacement along x-axis (chemotactic gradient direction)
-        x_displacement = float(traj.x[-1] - traj.x[0])
-        pull_x.append(x_displacement)
-
-        # Compute turn angle statistics
-        angles = traj.segment_angles
-        if angles.size > 1:
-            # Unwrap angles to avoid discontinuities at ±π, then compute differences
-            dtheta = np.diff(np.unwrap(angles))
-            # Cosine of turn angles: values near 1 indicate straighter paths
-            cos_turns.extend(np.cos(dtheta))
-
-    # Aggregate over population
-    mean_pull_x = float(np.mean(pull_x))
-    mean_cos_turn = float(np.mean(cos_turns)) if cos_turns else 0.0
-
-    return np.array([mean_pull_x, mean_cos_turn], dtype=np.float32)
-
-
 ################################################################################
 # Plot
 ################################################################################
-# Plot trajectories
-def plot_trajectories(
-    trajectories: Trajectory | Sequence[Trajectory],
-    *,
-    overlay: bool = True,
-    out_dir: str | None = None,
-    seed: int | None = None,
-    show: bool = False,
-    fname_prefix: str = "trajectory",
-    theta: dict | None = None,
-) -> None:
-    """
-    Plot a single trajectory or a sequence of trajectories.
-
-    Parameters:
-    - trajectories: Trajectory or list/sequence of Trajectory
-    - overlay: if True and `trajectories` is a sequence, overlay all on one figure;
-               if False, save one file per trajectory.
-    - out_dir: directory to save figures; defaults to a 'plot' folder next to this file.
-    - seed: optional seed annotation to include in filenames.
-    - show: whether to display figures via plt.show() (best-effort).
-    - fname_prefix: filename prefix for saved figures.
-    """
-    from pathlib import Path
-
-    import matplotlib.pyplot as plt
-
-    # Normalize input to list
-    traj_list = [trajectories] if isinstance(trajectories, Trajectory) else list(trajectories)
-
-    plot_dir = Path(out_dir) if out_dir is not None else Path(__file__).parent / "plot"
-    plot_dir.mkdir(parents=True, exist_ok=True)
-    seed_str = f"seed_{int(seed)}" if seed is not None else "noseed"
-    theta_str = ""
-    if isinstance(theta, dict):
-        kappa_val = float(theta["kappa"])
-        dtau_val = float(theta["d_tau"])
-        theta_str = f"_kappa{kappa_val:.3g}_dtau{dtau_val:.3g}"
-
-    if len(traj_list) == 1 or not overlay:
-        # Save one file per trajectory
-        for idx, traj in enumerate(traj_list):
-            plt.figure(figsize=(4, 4))
-            plt.plot(traj.x, traj.y, "-o", markersize=2, linewidth=1)
-            if traj.x.size > 0:
-                plt.scatter([traj.x[0]], [traj.y[0]], color="green", s=20, label="start")
-                plt.scatter([traj.x[-1]], [traj.y[-1]], color="red", s=20, label="end")
-            plt.axis("equal")
-            plt.title("Codling walk trajectory")
-            plt.xlabel("x")
-            plt.ylabel("y")
-            plt.legend(loc="best")
-            plt.tight_layout()
-            out_path = plot_dir / f"{fname_prefix}{theta_str}_{seed_str}_i{idx + 1}.png"
-            plt.savefig(out_path, dpi=150)
-            if show:
-                plt.show()
-            plt.close()
-    else:
-        # Overlay all trajectories in one figure with unique colors
-        plt.figure(figsize=(5, 5))
-        cmap = plt.get_cmap("tab20")
-        for idx, traj in enumerate(traj_list):
-            color = cmap(idx % cmap.N)
-            plt.plot(
-                traj.x, traj.y, linewidth=1.2, alpha=0.9, color=color, label=f"walker {idx + 1}"
-            )
-            if traj.x.size > 0:
-                plt.scatter([traj.x[0]], [traj.y[0]], color=color, s=12, marker="o")
-                plt.scatter([traj.x[-1]], [traj.y[-1]], color=color, s=12, marker="x")
-        plt.axis("equal")
-        plt.title(f"Population trajectories (N={len(traj_list)})")
-        plt.xlabel("x")
-        plt.ylabel("y")
-        if len(traj_list) <= 15:
-            plt.legend(loc="best", fontsize=8)
-        else:
-            plt.legend(bbox_to_anchor=(1.02, 1), loc="upper left", fontsize=6, ncol=1)
-        plt.tight_layout()
-        out_path = plot_dir / f"population_overlay{theta_str}_{seed_str}_N{len(traj_list)}.png"
-        plt.savefig(out_path, dpi=150)
-        if show:
-            plt.show()
-        plt.close()
-
-
-# Plot circular (rose) histograms of segment angles
-def plot_segment_angle_distributions(
-    trajectories: Trajectory | Sequence[Trajectory],
-    *,
-    overlay: bool = False,
-    bins: int = 36,
-    grid_cols: int = 4,
-    out_dir: str | None = None,
-    seed: int | None = None,
-    show: bool = False,
-    degrees: bool = False,
-    fname_prefix: str = "angles_rose",
-    theta: dict | None = None,
-) -> None:
-    """
-    Plot circular (rose) histograms of segment angles for each walker.
-
-    Parameters:
-    - trajectories: Trajectory or sequence of Trajectory
-    - overlay: if True, overlay all walkers in a single polar axis; otherwise,
-               create a grid of polar subplots (single saved figure).
-    - bins: number of angular bins (uniform over 2π).
-    - grid_cols: number of columns in the grid layout for per-walker plots.
-    - out_dir: directory to save figures; defaults to 'plot' next to this file.
-    - seed: optional seed annotation for filenames.
-    - show: whether to display figures.
-    - degrees: if True, angle axis ticks use degrees; input data are always
-               wrapped to [0, 2π) internally.
-    - fname_prefix: filename prefix for saved figure.
-    - theta: optional dict with keys 'kappa' and 'd_tau' for filename annotation.
-    """
-    from pathlib import Path
-
-    import matplotlib.pyplot as plt
-
-    # Normalize input
-    traj_list = [trajectories] if isinstance(trajectories, Trajectory) else list(trajectories)
-
-    # Prepare output
-    plot_dir = Path(out_dir) if out_dir is not None else Path(__file__).parent / "plot"
-    plot_dir.mkdir(parents=True, exist_ok=True)
-    seed_str = f"seed_{int(seed)}" if seed is not None else "noseed"
-    theta_str = ""
-    if isinstance(theta, dict):
-        kappa_val = float(theta["kappa"])
-        dtau_val = float(theta["d_tau"])
-        theta_str = f"_kappa{kappa_val:.3g}_dtau{dtau_val:.3g}"
-
-    # Helper: histogram on [0, 2π)
-    def rose_hist(a: np.ndarray, bins: int) -> tuple[np.ndarray, np.ndarray]:
-        if a.size == 0:
-            # return empty
-            edges = np.linspace(0.0, 2.0 * np.pi, bins + 1)
-            centers = (edges[:-1] + edges[1:]) / 2.0
-            return np.zeros_like(centers), centers
-        ang = np.mod(a, 2.0 * np.pi)
-        edges = np.linspace(0.0, 2.0 * np.pi, bins + 1)
-        counts, _ = np.histogram(ang, bins=edges)
-        prob = counts.astype(float)
-        total = prob.sum()
-        if total > 0:
-            prob /= total  # probability mass per bin
-        centers = (edges[:-1] + edges[1:]) / 2.0
-        return prob, centers
-
-    if overlay:
-        fig, ax = plt.subplots(subplot_kw=dict(polar=True), figsize=(6, 6))
-        cmap = plt.get_cmap("tab20")
-        for idx, traj in enumerate(traj_list):
-            prob, centers = rose_hist(traj.segment_angles, bins)
-            color = cmap(idx % cmap.N)
-            width = 2.0 * np.pi / bins
-            ax.bar(
-                centers,
-                prob,
-                width=width,
-                bottom=0.0,
-                color=color,
-                alpha=0.5,
-                edgecolor="none",
-                label=f"walker {idx + 1}",
-            )
-        if degrees:
-            ax.set_xlim(0, 2 * np.pi)
-            ax.set_xticks(np.deg2rad(np.arange(0, 360, 45)))
-            ax.set_xticklabels([f"{d}°" for d in range(0, 360, 45)])
-        ax.set_title(f"Segment angle distributions (N={len(traj_list)})")
-        if len(traj_list) <= 15:
-            ax.legend(loc="upper right", bbox_to_anchor=(1.2, 1.1), fontsize=8)
-        fig.tight_layout()
-        out_path = plot_dir / f"{fname_prefix}_overlay{theta_str}_{seed_str}_N{len(traj_list)}.png"
-        fig.savefig(out_path, dpi=150)
-        if show:
-            plt.show()
-        plt.close(fig)
-    else:
-        # Grid of polar subplots, single output file
-        n = len(traj_list)
-        cols = max(1, int(grid_cols))
-        rows = int(np.ceil(n / cols))
-        fig, axes = plt.subplots(
-            rows, cols, subplot_kw=dict(polar=True), figsize=(4 * cols, 4 * rows)
-        )
-        # axes may be scalar if n==1
-        axes_arr = (
-            np.array(axes).reshape(rows, cols)
-            if isinstance(axes, np.ndarray)
-            else np.array([[axes]])
-        )
-        cmap = plt.get_cmap("tab20")
-        for i, traj in enumerate(traj_list):
-            r = i // cols
-            c = i % cols
-            ax = axes_arr[r, c]
-            prob, centers = rose_hist(traj.segment_angles, bins)
-            color = cmap(i % cmap.N)
-            width = 2.0 * np.pi / bins
-            ax.bar(centers, prob, width=width, bottom=0.0, color=color, alpha=0.8, edgecolor="none")
-            ax.set_title(f"walker {i + 1}")
-            if degrees:
-                ax.set_xlim(0, 2 * np.pi)
-                ax.set_xticks(np.deg2rad(np.arange(0, 360, 90)))
-                ax.set_xticklabels([f"{d}°" for d in range(0, 360, 90)])
-        # Hide any unused axes
-        for j in range(n, rows * cols):
-            r = j // cols
-            c = j % cols
-            ax = axes_arr[r, c]
-            ax.set_visible(False)
-        fig.suptitle("Segment angle distributions", y=0.98)
-        fig.tight_layout(rect=(0, 0, 1, 0.97))
-        out_path = plot_dir / f"{fname_prefix}_grid{theta_str}_{seed_str}_N{len(traj_list)}.png"
-        fig.savefig(out_path, dpi=150)
-        if show:
-            plt.show()
-        plt.close(fig)
-
-
 # Plot chemo-attractant field
 def plot_field(
     field_type: str = "linear",
@@ -817,17 +575,27 @@ def plot_field(
     if field_type == "cancer":
         if theta is None or config is None:
             raise ValueError("theta and config are required for cancer fields")
-        L = _cancer_parameter(theta, config)
         targets = _targets_from_config(config)
+        parameters = _source_parameters(theta, config, targets)
 
         def C(x, y):
-            return cancer_fields(x, y, targets, L)
+            return cancer_fields(x, y, targets, parameters)
 
-        title = f"Cancer Field ({len(targets)} targets, parameter={L:.2f})"
-        fname = f"{fname_prefix}_cancer_Q{targets[0].strength:.0f}_L{L:.2f}.png"
+        def gradC(x, y):
+            if any(x == target.x and y == target.y for target in targets):
+                return np.nan, np.nan
+            return cancer_fields_gradient(x, y, targets, parameters)
+
+        shown = "/".join(f"{p:.3g}" for p in dict.fromkeys(parameters))
+        title = f"Cancer Field ({len(targets)} targets, parameter={shown})"
+        fname = f"{fname_prefix}_cancer_{len(targets)}targets_p{parameters[0]:.3g}.png"
     elif field_type == "linear":
         targets = ()
-        C = default_field
+        C = linear_field
+
+        def gradC(x, y):
+            return _LINEAR_SLOPE, 0.0
+
         title = "Linear Field (C = 0.01·x)"
         fname = f"{fname_prefix}_linear.png"
     else:
@@ -839,16 +607,13 @@ def plot_field(
     X, Y = np.meshgrid(x, y)
     Z = np.zeros_like(X)
 
-    def gradC_func(x, y):
-        return central_gradient(C, x, y)
-
     # Evaluate field and gradient at each grid point
     U = np.zeros_like(X)  # gradient x-component
     V = np.zeros_like(Y)  # gradient y-component
     for i in range(X.shape[0]):
         for j in range(X.shape[1]):
             Z[i, j] = C(X[i, j], Y[i, j])
-            dCdx, dCdy = gradC_func(X[i, j], Y[i, j])
+            dCdx, dCdy = gradC(X[i, j], Y[i, j])
             U[i, j] = dCdx
             V[i, j] = dCdy
 
