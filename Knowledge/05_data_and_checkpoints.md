@@ -32,7 +32,7 @@ Weights (`*.pt`) are git-ignored; the `.json` twin has the settings. All were tr
 
 - `data/information_limits.json`: exact floor and bound. `data/speed_information.json`: what the speed reveals about `target_L`.
   `data/speed_artifact.json`: a network that exploits it. `data/gnn_comparison.json`: graph against summaries, noise-free.
-  `data/gnn_comparison_noise0.01.json` and `..._without_speed.json`: the same with position noise (written when the runs end).
+  `data/gnn_comparison_noise0.01.json` and `..._without_speed.json`: the same with position noise; the second leaves `s` out of the outputs.
   `data/cell_graph.json`: cell graph against the exact floor, noise-free, and `data/cell_graph_noise0.01.json` with noise.
 - `data/single_target_comparison.json`: old single-target against raw multi-target checkpoint.
 - `NN/*/*.validation.json`, `NN/*/single_target_validation.json`: RMSE and coverage (500 scenes).

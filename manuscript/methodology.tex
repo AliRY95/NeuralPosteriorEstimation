@@ -34,8 +34,9 @@ check it against the exact floor. For a single target the turns carry no informa
 The speed does, because walkers slow down near targets, but in the present model the effect is far below any measurement noise. A visible
 slow-down would lower the floor of the decay length. With three or more targets its Fisher information diverges, so no Cram\'er--Rao
 bound exists and the exact floor is the only reference. We compare the floor with a network that uses $57$ summary statistics and with
-a graph embedding of the scene, and extend both to a graph of cells in which every cell has its own parameters. The graph embedding
-does not improve on the summaries for any of the three parameters that matter. The measured tracks, however, do not
+a graph embedding of the scene, and extend both to a graph of cells in which every cell has its own parameters. With the speed among the inferred
+parameters, the graph embedding learns nothing about the decay length. Without it, the two are equally accurate for the three
+parameters that matter, to within about $1\%$. The measured tracks, however, do not
 resemble anything the model can produce, so no experimental inference is attempted.
 \end{abstract}
 
@@ -356,8 +357,9 @@ the prior mean, on $\ArtefactTestWalks$ noise-free test walks. With position noi
 error is $\ArtefactNoiseSmall$, with $10^{-3}$ it is $\ArtefactNoiseMilli$, and with more noise nothing is left. None of the networks
 compared in this document sees the steps on this scale, and their error in $L$ with one target equals the prior SD.
 \item \textbf{It is an artefact for the purpose of inference.} Measured positions are never that precise, so a network that learned this from
-noise-free walks would look better on a noise-free test set and be worthless on measured tracks. The test sets of this document are
-noise-free. Adding measurement noise to the training and test walks removes the temptation, and raises the floors of $\kappa$ and $d_\tau$.
+noise-free walks would look better on a noise-free test set and be worthless on measured tracks. The comparisons
+from Section~\ref{sec:noise} on therefore add noise to the training and test walks, which removes the temptation. The exact floors keep
+using the noise-free turns, so they are lower bounds there.
 \item \textbf{Only $L$ changes.} The speeds do not depend on $\kappa$ and $d_\tau$, so their floors stay as they are (by at most
 $\KappaKnownGainShort\%$ and $\DtauKnownGainShort\%$ for $50$ samples).
 \end{itemize}
@@ -478,11 +480,10 @@ $\ln5\approx1.6$. Both inputs contain the
 longest step, which equals $s$ almost exactly (Section~\ref{sec:model}), so the difference is in how sharply the flow resolves it and
 not in what is known. It is of no scientific interest, because $s$ can be read off a noise-free walk.
 
-\paragraph{Why the other parameters may suffer.} The log probability of the graph embedding exceeds that of the prior by
+\paragraph{Why the other parameters suffer.} The log probability of the graph embedding exceeds that of the prior by
 $\TotalGraphNats$ nats. About $\SpeedGraphNats$ of them are due to the precision of $s$, judged from the width of its posterior. The loss is
-then mostly about the parameter that does not matter, and the network may be spending its capacity there. This is an explanation and
-not a finding: the experiment above cannot tell it from a weakness of the architecture. The variant in Section~\ref{sec:nospeed} removes
-$s$ and tests it.
+then mostly about the parameter that does not matter. Section~\ref{sec:nospeed}, on noisy
+walks, removes $s$ from the outputs, and the graph embedding then learns $L$. So it is not the architecture that fails, but the choice of outputs.
 \else
 The comparison is running. Its results will appear here once \path{data/gnn_comparison.json} exists.
 \fi
@@ -534,8 +535,8 @@ $\NoiseKappaSummary$, $d_\tau$ from $\DtauSummary$ to $\NoiseDtauSummary$ and $L
 in almost no scene (Table~\ref{tab:noise}, rows ``trained without noise''). Without retraining the error of the graph embedding in $\kappa$
 is also clearly larger than the $\NoiseKappaGraph$ after it.
 
-\paragraph{Reading.} The disadvantage of the graph embedding in $\kappa$ and $d_\tau$ disappears when the precision of $s$ is no longer extreme. That fits
-the explanation that $s$ dominates the loss, but does not prove it, and $L$ does not improve with it. The variant of Section~\ref{sec:nospeed} tests that.
+\paragraph{Reading.} The disadvantage of the graph embedding in $\kappa$ and $d_\tau$ disappears when the precision of $s$ is no longer extreme. What
+is left is $L$, which is not learned. Section~\ref{sec:nospeed} removes $s$ from the outputs, and then it is.
 The graph embedding and the summaries agree on $\kappa$ and $d_\tau$ for one training seed each, so the spread between training runs is still unknown.
 \else
 This run has not finished. Its results will appear here once \path{data/gnn_comparison_noise0.01.json} exists.
@@ -576,7 +577,26 @@ Targets & $\kappa$ & $d_\tau$ & $L$\\
 \label{tab:nospeedratio}
 \end{table}
 
-% @@NOSPEED_RESULTS@@
+\paragraph{Result.} Without $s$ the graph embedding is as accurate as the summaries for all three parameters (Table~\ref{tab:nospeedratio}).
+Over all scenes its errors are $\NoiseNoSpeedKappaRatioAll$ ($\kappa$, interval \NoiseNoSpeedKappaRatioAllRange),
+$\NoiseNoSpeedDtauRatioAll$ ($d_\tau$, \NoiseNoSpeedDtauRatioAllRange) and $\NoiseNoSpeedLengthRatioAll$ ($L$, \NoiseNoSpeedLengthRatioAllRange)
+times those of the summaries. The only difference larger than the uncertainty of the test set is in $d_\tau$, and it is about $1\%$. The learned shares of the graph embedding are
+$\NoiseNoSpeedKappaGraphLearned\%$ ($\kappa$), $\NoiseNoSpeedDtauGraphLearned\%$ ($d_\tau$) and $\NoiseNoSpeedLengthGraphLearned\%$ ($L$, several targets),
+against $\NoiseNoSpeedKappaSummaryLearned\%$, $\NoiseNoSpeedDtauSummaryLearned\%$ and $\NoiseNoSpeedLengthSummaryLearned\%$ for the summaries. Both are calibrated (Table~\ref{tab:nospeed}).
+
+\paragraph{What the speed did.} Between Section~\ref{sec:noise} and here only the outputs change: the walks, noise, test scenes and training
+protocol are the same. With $s$ the learned share of $L$ is $\NoiseLengthGraphLearned\%$ for the graph embedding, and without it
+$\NoiseNoSpeedLengthGraphLearned\%$. For $d_\tau$ it rises from $\NoiseDtauGraphLearned\%$ to $\NoiseNoSpeedDtauGraphLearned\%$, and for $\kappa$ it stays at about
+$\NoiseNoSpeedKappaGraphLearned\%$. The summaries barely notice: for $L$ their share goes from $\NoiseLengthSummaryLearned\%$ to $\NoiseNoSpeedLengthSummaryLearned\%$. So
+what kept the graph embedding from learning $L$ is that $s$ was among its outputs, and not the architecture. Why $s$ does so is open. Its log probability exceeds that
+of the prior by $\NoiseTotalGraphNats$ nats with $s$ and by $\NoiseNoSpeedTotalGraphNats$ without it, so nearly all of the loss is about $s$. It might also be a matter of time: with
+$s$ the best epoch is the last of the 60, when the step size has decayed to zero, so a longer schedule might have found $L$ too. Without $s$ both networks
+overfit from epoch $24$ (graph embedding) and $18$ (summaries) on, so more simulations or regularisation might narrow the gap to the floor. Neither was tried,
+and these are results of a single training seed.
+
+\paragraph{Use.} With one NK cell the graph embedding is worth no more than the summaries, and takes $\NoiseNoSpeedMinutesGraph$ minutes to train
+against $\NoiseNoSpeedMinutesSummary$. Scenes with many cells need a graph, which is the subject of Section~\ref{sec:cells}. Where $s$ is wanted it is better
+measured from the walk, or inferred by a network of its own, than made an output together with the other parameters. The cell graph does not infer it.
 \else
 This run has not finished. Its results will appear here once \path{data/gnn_comparison_noise0.01_without_speed.json} exists.
 \fi
@@ -651,8 +671,9 @@ $\LengthCellSixFloor$), although the share learned stays near one half to two th
 should when the turns contain nothing.
 
 \paragraph{Comparison with the other networks.} The scene networks of Section~\ref{sec:graph} are trained on one NK cell and on a wider range
-of speeds. They are not directly comparable, but their learned share for $L$ ($\LengthSummaryLearned\%$ for the summaries and $\LengthGraphLearned\%$ for the graph
-embedding) is below that of the cell graph. One possible reason, which this does not test, is that the cell graph does not infer $s$.
+of speeds. They are not directly comparable: there the targets share one length and here each has its own, and the cell graph may pool several tracks. With
+noise the scene networks without $s$ learn $\NoiseNoSpeedLengthSummaryLearned\%$ (summaries) and $\NoiseNoSpeedLengthGraphLearned\%$ (graph embedding) of $L$ in scenes with several targets; the cell graph
+learns $\NoiseLengthCellOneLearned\%$ from one NK cell and $\NoiseLengthCellLearned\%$ over all scenes. Leaving out $s$ is therefore not the reason. Which of the other differences matters has not been tested.
 
 \paragraph{With position noise.} The same network, trained and tested on tracks with Gaussian noise of $1\%$ of the distance each cell covers in a time unit,
 is barely less accurate (Table~\ref{tab:noisecells}): its errors are $\NoiseKappaCell$, $\NoiseDtauCell$ and $\NoiseLengthCell$ for $\kappa$, $d_\tau$ and $L$ (several targets), against
@@ -687,9 +708,9 @@ Training is running. The results will appear here once \path{data/cell_graph.jso
 \item \textbf{Tracks.} The measured tracks are not compatible with the model (Section~\ref{sec:data}). Tracking errors, localisation noise
 and pauses come before any question about networks.
 \item \textbf{Speed.} The floors leave out what the speed reveals about $L$ (Section~\ref{sec:speed}). The size of the real slow-down is unknown.
-\item \textbf{Noise.} The simulated positions and times are exact. Real positions have localisation error, of the order of a
-$0.8\,\mu$m pixel, which is not small compared with the movement of a slow cell between frames. All limits and errors here are
-for noise-free walks. The speed in particular is no longer read off from the longest step.
+\item \textbf{Noise.} The floors are for noise-free turns. The noisy runs use $1\%$ of the distance covered per time unit, relative to each cell's speed. Real
+localisation error is probably larger, of the order of a $0.8\,\mu$m pixel, which is not small compared with the movement of a slow cell
+between frames, and it does not scale with the speed. Which level is right is open.
 \item \textbf{Time scale.} The model turns once per time unit on average, and the observation window is normalised, so the number of
 turns in a window is an assumption. All limits scale with it. The turning rate per frame should be estimated from the tracks before
 experimental posteriors are read as absolute.

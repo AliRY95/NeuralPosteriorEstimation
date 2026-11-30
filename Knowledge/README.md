@@ -34,3 +34,4 @@ Do not discard uncommitted work (`git reset`, `git checkout -- .`, `git clean`) 
 | 2026-11-29 | User's scope recorded (01): simulated data only. Cell-graph test scenes now come from the training generator; wrong claim about the old checkpoint's simulations corrected |
 | 2026-11-29 | Plots of inferred against true values added (`plot_inferred_vs_true.py`, 06) |
 | 2026-11-29 | Attraction in the simulator does not depend on the distance: quantified, options listed (08) |
+| 2026-11-30 | Noisy cell graph (two seeds) and the comparison without `s` evaluated: the graph embedding learns `target_L` only if `s` is not an output (10) |

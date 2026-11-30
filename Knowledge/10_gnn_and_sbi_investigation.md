@@ -1,6 +1,6 @@
 # 10 Graph networks for this problem
 
-> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-30.
 
 ## sbi and graph networks
 
@@ -34,8 +34,8 @@ Nodes = cells. Every parameter belongs to one kind of cell: `kappa`, `d_tau` and
   information is in how each turn relates to where the targets are at that moment, so a track must not be compressed first.
 - **Messages:** targets → steps (sum, and direction averages with learned weights), along the track, steps → targets (evidence of all
   tracks added up). Two rounds.
-- **Speed** is measured, not inferred: the longest step equals it, and all step lengths are divided by it. With measurement noise it
-  would have to become an output again.
+- **Speed** is measured, not inferred: the longest step equals it, and all step lengths are divided by it. With 1 % position noise the longest
+  step measures it to 2.7 %. If it matters, infer it with a network of its own rather than next to the others (see the run without `s`).
 - **Outputs** are histograms with 32 bins over the prior range. sbi cannot express this (it needs a fixed number of parameters), so training
   uses `resumable.py`.
 
@@ -63,15 +63,16 @@ the exact floor allows the network achieves (0 % = guessing the prior mean, 100 
 | graph: learned share | 89 % | 66 % | −1 % | |
 | graph / summaries, 95 % interval | 1.025 [1.016, 1.034] | 1.015 [1.009, 1.022] | 1.029 [1.022, 1.037] | 0.202 |
 
-- **The graph embedding is not better for any parameter that matters**, and it learns nothing about `target_L`. One target: `kappa` 3 %
-  worse, `d_tau` and `target_L` equal. The intervals come from resampling test scenes; with one seed the spread between training runs is unknown.
+- **With `s` among its outputs, the graph embedding is not better for any parameter that matters**, and it learns nothing about `target_L`. One
+  target: `kappa` 3 % worse, `d_tau` and `target_L` equal. The intervals come from resampling test scenes; with one seed the spread between
+  training runs is unknown.
 - **Its only advantage is `s`** (five times more precise), which is why its log probability is 1.56 nats higher: ln 5 = 1.6. `s` can be read off a
   noise-free walk, so this is worth nothing.
-- `s` accounts for about 7.8 of the 9.0 nats by which the graph model beats the prior, so the loss is nearly all about `s`. That could starve
-  the other parameters. **This is a hypothesis.** `--variant without_speed` (same walks, three parameters) tests it, on noisy walks; result pending.
+- `s` accounts for about 7.8 of the 9.0 nats by which the graph model beats the prior, so the loss is nearly all about `s`. Removing `s` from the
+  outputs lets the graph embedding learn `target_L` (next results, on noisy walks), so the outputs are at fault and not the architecture.
 - NSF on summaries is calibrated (89–90 %), and better than the existing MAF checkpoint (84 / 78 / 78 %). That checkpoint was trained on the same
   200,000 walks (seed 123, and its stored input means match ours), but with another split and schedule. They differ in more than the flow.
-- The cell graph leaves `s` out, so it does not have this problem (below).
+- The cell graph leaves `s` out (below).
 
 Check before relying on this: `data/gnn_comparison.json` has `model_seeds`.
 
@@ -112,8 +113,8 @@ the same and the noise is the same up to its size. Default `--noise 0.01` in `tr
 | graph: learned share | 90 % | 72 % | −3 % | |
 | graph / summaries, 95 % interval | 0.997 [0.988, 1.005] | 1.001 [0.995, 1.007] | 1.031 [1.023, 1.039] | 0.728 |
 
-- **The graph embedding now equals the summaries for `kappa` and `d_tau`** (noise-free it was 2.5 % and 1.5 % worse) and still learns nothing about `target_L`. This fits
-  the idea that the extreme precision of `s` held it back, and does not prove it. Both networks are calibrated.
+- **The graph embedding now equals the summaries for `kappa` and `d_tau`** (noise-free it was 2.5 % and 1.5 % worse) and still learns nothing about `target_L`.
+  That changes when `s` is left out of the outputs (next result). Both networks are calibrated.
 - Networks trained without noise and tested with it: `s` intervals contain the truth in 0 % (graph) and 3 % (summaries) of scenes, `kappa` error 0.539 (graph), 0.458 (summaries).
 - One seed. Files: `data/gnn_comparison_noise0.01.json`, figures in `plot/inferred_vs_true/` (git-ignored).
 
@@ -130,7 +131,31 @@ the same and the noise is the same up to its size. Default `--noise 0.01` in `tr
   Networks trained without noise: `kappa` 0.473 and coverage 85 % on noisy tracks, the other parameters nearly unchanged. Six NK cells: `L` 19.6, as noise-free.
 - The longest step now measures the speed only to 2.7 % (median relative error), so the speed would have to become an output if it matters.
 
-### Runs in progress (2026-11-29 evening)
+### Result: the same without `s` among the outputs (one seed, 1 % noise, 5000 test scenes)
 
-`noise-queue` (a systemd user service): noise 1 %, comparison with speed (seed 1), cell graph (seeds 1, 2), comparison without speed (seed 1), comparison with
-speed (seed 2). Frozen code in `artifacts/*/code_snapshot_noise`. When results land, write them here and in the manuscript.
+`VARIANT=without_speed`: same walks, noise, test scenes, flow, batch size and schedule; three outputs instead of four. Brackets: with `s` (above).
+
+| | kappa | d_tau | target_L, 2–5 targets |
+|---|---|---|---|
+| summaries, NSF: RMSE | 0.453 (0.451) | 0.0504 (0.0505) | 22.1 (22.1) |
+| graph, NSF: RMSE | 0.449 (0.449) | 0.0500 (0.0506) | 22.2 (22.8) |
+| exact floor (noise-free turns) | 0.377 | 0.0473 | 21.1 |
+| summaries: learned share | 89 % (90 %) | 73 % (73 %) | 37 % (39 %) |
+| graph: learned share | 90 % (90 %) | 77 % (72 %) | 35 % (−3 %) |
+| graph / summaries, all scenes, 95 % interval | 0.992 [0.982, 1.001] | 0.991 [0.984, 0.997] | 1.000 [0.997, 1.004] |
+
+- **Without `s` the graph embedding equals the summaries for all three parameters** (about 1 % better for `d_tau`, the only difference outside the uncertainty
+  of the test set). With `s` it learned nothing about `target_L`, noise-free and noisy. So **the outputs stop it, not the architecture**.
+- The mechanism is open. Its log probability is 6.6 nats above the prior's with `s` and 0.8 without, so the loss with `s` is nearly all about `s`. With `s`
+  the best epoch is the last of 60 (the step size has then decayed to zero), so it may also have needed a longer schedule.
+- **Use:** leave `s` out of the outputs of a scene network, and measure it from the walk or infer it with a network of its own. The cell graph does that.
+  With one NK cell the graph embedding has no advantage: the summaries train in 11 minutes, it takes 95.
+- Without `s` both networks overfit: the best epoch is 24 (graph) and 18 (summaries) of 60, and the training loss keeps falling (graph 2.89 at the end against 3.04 at
+  its best validation epoch). More training simulations, or regularisation, might narrow the gap to the floor. Not tried.
+- Coverage of 90 % intervals, all scenes: graph 90 / 88 / 90 %, summaries 89 / 89 / 90 % (`kappa`, `d_tau`, `target_L`). One seed: the spread between training runs is unknown.
+  Files: `data/gnn_comparison_noise0.01_without_speed.json`.
+
+### Runs in progress (2026-11-30)
+
+`noise-queue` (a systemd user service) is training seed 2 of the comparison with `s`, the last run. Frozen code in `artifacts/*/code_snapshot_noise`. When it lands,
+`data/gnn_comparison_noise0.01.json` has two seeds: update the first noisy table here and in the manuscript.

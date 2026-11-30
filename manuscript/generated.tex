@@ -199,6 +199,57 @@
 \newcommand{\NoiseLengthRatioAllRange}{[1.019, 1.031]}
 \newcommand{\NoiseLengthRatioMulti}{1.031}
 \newcommand{\NoiseLengthRatioMultiRange}{[1.023, 1.039]}
+\newcommand{\NoiseNoSpeedComparisonSeeds}{one training seed}
+\newcommand{\NoiseNoSpeedComparisonScenes}{5000}
+\newcommand{\NoiseNoSpeedKappaSummary}{0.453}
+\newcommand{\NoiseNoSpeedKappaSummaryExcess}{20}
+\newcommand{\NoiseNoSpeedKappaSummaryGain}{17}
+\newcommand{\NoiseNoSpeedKappaSummaryLearned}{89}
+\newcommand{\NoiseNoSpeedKappaSummaryCover}{0.89}
+\newcommand{\NoiseNoSpeedDtauSummary}{0.0504}
+\newcommand{\NoiseNoSpeedDtauSummaryExcess}{7}
+\newcommand{\NoiseNoSpeedDtauSummaryGain}{6}
+\newcommand{\NoiseNoSpeedDtauSummaryLearned}{73}
+\newcommand{\NoiseNoSpeedDtauSummaryCover}{0.89}
+\newcommand{\NoiseNoSpeedLengthSummary}{22.1}
+\newcommand{\NoiseNoSpeedLengthSummaryExcess}{5}
+\newcommand{\NoiseNoSpeedLengthSummaryGain}{5}
+\newcommand{\NoiseNoSpeedLengthSummaryLearned}{37}
+\newcommand{\NoiseNoSpeedLengthSummaryCover}{0.89}
+\newcommand{\NoiseNoSpeedTotalSummaryNats}{0.8}
+\newcommand{\NoiseNoSpeedKappaGraph}{0.449}
+\newcommand{\NoiseNoSpeedKappaGraphExcess}{19}
+\newcommand{\NoiseNoSpeedKappaGraphGain}{16}
+\newcommand{\NoiseNoSpeedKappaGraphLearned}{90}
+\newcommand{\NoiseNoSpeedKappaGraphCover}{0.90}
+\newcommand{\NoiseNoSpeedDtauGraph}{0.0500}
+\newcommand{\NoiseNoSpeedDtauGraphExcess}{6}
+\newcommand{\NoiseNoSpeedDtauGraphGain}{5}
+\newcommand{\NoiseNoSpeedDtauGraphLearned}{77}
+\newcommand{\NoiseNoSpeedDtauGraphCover}{0.88}
+\newcommand{\NoiseNoSpeedLengthGraph}{22.2}
+\newcommand{\NoiseNoSpeedLengthGraphExcess}{5}
+\newcommand{\NoiseNoSpeedLengthGraphGain}{5}
+\newcommand{\NoiseNoSpeedLengthGraphLearned}{35}
+\newcommand{\NoiseNoSpeedLengthGraphCover}{0.90}
+\newcommand{\NoiseNoSpeedTotalGraphNats}{0.8}
+\newcommand{\NoiseNoSpeedParametersSummary}{106\,742}
+\newcommand{\NoiseNoSpeedMinutesSummary}{11}
+\newcommand{\NoiseNoSpeedParametersGraph}{241\,529}
+\newcommand{\NoiseNoSpeedMinutesGraph}{95}
+\newcommand{\NoiseNoSpeedLogProbGain}{+0.02 \pm 0.01}
+\newcommand{\NoiseNoSpeedKappaRatioAll}{0.992}
+\newcommand{\NoiseNoSpeedKappaRatioAllRange}{[0.982, 1.001]}
+\newcommand{\NoiseNoSpeedKappaRatioMulti}{0.992}
+\newcommand{\NoiseNoSpeedKappaRatioMultiRange}{[0.982, 1.002]}
+\newcommand{\NoiseNoSpeedDtauRatioAll}{0.991}
+\newcommand{\NoiseNoSpeedDtauRatioAllRange}{[0.984, 0.997]}
+\newcommand{\NoiseNoSpeedDtauRatioMulti}{0.994}
+\newcommand{\NoiseNoSpeedDtauRatioMultiRange}{[0.986, 1.002]}
+\newcommand{\NoiseNoSpeedLengthRatioAll}{1.000}
+\newcommand{\NoiseNoSpeedLengthRatioAllRange}{[0.997, 1.004]}
+\newcommand{\NoiseNoSpeedLengthRatioMulti}{1.002}
+\newcommand{\NoiseNoSpeedLengthRatioMultiRange}{[0.997, 1.007]}
 \newcommand{\CellSeeds}{2}
 \newcommand{\CellTestScenes}{3000}
 \newcommand{\CellSpeedError}{0.002}
@@ -339,6 +390,20 @@ exact floor & 0.374 & 0.0474 & 21.1 & --- & 91 / 90 / 90 \\}
 \newcommand{\NoiseRatioRows}{one target & $1.000$ $[0.982, 1.019]$ & $0.987$ $[0.975, 1.000]$ & $1.000$ $[0.998, 1.002]$ & $0.783$ $[0.715, 0.856]$ \\
 2--5 targets & $0.996$ $[0.986, 1.005]$ & $1.004$ $[0.996, 1.012]$ & $1.031$ $[1.023, 1.039]$ & $0.715$ $[0.685, 0.747]$ \\
 all & $0.997$ $[0.988, 1.005]$ & $1.001$ $[0.995, 1.007]$ & $1.025$ $[1.019, 1.031]$ & $0.728$ $[0.700, 0.758]$ \\}
+\newcommand{\NoiseNoSpeedComparisonRows}{\multicolumn{5}{l}{\emph{one target, 1000 scenes}} \\
+guess the prior mean & 0.845 & 0.0584 & 22.6 & --- \\
+summaries, NSF & 0.463 & 0.0508 & 22.7 & 89 / 88 / 91 \\
+graph embedding, NSF & 0.460 & 0.0496 & 22.6 & 90 / 88 / 90 \\
+exact floor & 0.389 & 0.0470 & 22.6 & 89 / 89 / 91 \\
+\midrule
+\multicolumn{5}{l}{\emph{2--5 targets, 4000 scenes}} \\
+guess the prior mean & 0.863 & 0.0581 & 22.8 & --- \\
+summaries, NSF & 0.450 & 0.0503 & 22.1 & 89 / 89 / 89 \\
+graph embedding, NSF & 0.446 & 0.0501 & 22.2 & 90 / 88 / 90 \\
+exact floor & 0.374 & 0.0474 & 21.1 & 91 / 90 / 90 \\}
+\newcommand{\NoiseNoSpeedRatioRows}{one target & $0.992$ $[0.971, 1.013]$ & $0.976$ $[0.964, 0.990]$ & $0.996$ $[0.992, 1.000]$ \\
+2--5 targets & $0.992$ $[0.982, 1.002]$ & $0.994$ $[0.986, 1.002]$ & $1.002$ $[0.997, 1.007]$ \\
+all & $0.992$ $[0.982, 1.001]$ & $0.991$ $[0.984, 0.997]$ & $1.000$ $[0.997, 1.004]$ \\}
 \newcommand{\CellRows}{1 & 0.418 & 0.356 & 0.0506 & 0.0474 & 22.5 & 22.1 & 21.7 & 22.1 & 21.7 \\
 2 & 0.429 & 0.386 & 0.0488 & 0.0461 & 23.1 & 22.4 & 22.0 & 21.9 & 21.0 \\
 3 & 0.443 & 0.384 & 0.0488 & 0.0458 & 23.0 & 22.7 & 22.4 & 21.6 & 20.7 \\
