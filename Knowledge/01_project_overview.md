@@ -29,7 +29,7 @@ calls the chemoattractant field the "cancer field").
   samples 98 %, 90 % and about 47 %. `target_L` has the most left to learn. All floors use the turns only. The speed reveals `target_L` exactly in
   noise-free walks, even with one target, but realistic noise hides it (`09`).
 - A graph embedding of the scene is **as accurate as** the summaries for these three parameters if `s` is not among its outputs, and not better (about 1 % for
-  `d_tau`). With `s` it learns nothing about `target_L` (one seed so far, `10`).
+  `d_tau`). With `s` it learns nothing about `target_L` (two seeds with `s`, one without, `10`).
 - **Current scope, set by the user on 2026-11-29:** train on simulated walks only, ignore the experimental data, and judge networks on
   synthetic test scenes drawn by the same generator as the training scenes (another seed). Inferring measured tracks comes later.
   Nothing has been trained on measured data. The only thing training takes from them is the placement radius of 80.

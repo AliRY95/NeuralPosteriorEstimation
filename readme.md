@@ -380,10 +380,10 @@ Walks are recorded with Gaussian position noise, 1% of the distance covered per 
 (`--noise`, or `NOISE` for the scripts). `NOISE=0` gives noise-free walks, whose positions
 reveal `target_L` through tiny speed differences (`speed_artifact.py`).
 
-With 1% noise and one seed, the graph embedding equals the summaries for `kappa` and
+With 1% noise (two seeds) the graph embedding equals the summaries for `kappa` and
 `d_tau`, and learns nothing about `target_L` while `s` is among the inferred parameters.
-Without `s` (`VARIANT=without_speed`) it equals the summaries for all three. With one NK
-cell it is not worth its longer training: 95 minutes against 11. See
+Without `s` (`VARIANT=without_speed`, one seed) it equals the summaries for all three. With
+one NK cell it is not worth its longer training: 95 minutes against 11. See
 `manuscript/methodology.tex`.
 
 ### Inferred against true

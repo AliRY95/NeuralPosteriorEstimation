@@ -101,6 +101,7 @@
 \newcommand{\ParametersGraph}{244\,677}
 \newcommand{\MinutesGraph}{130}
 \newcommand{\LogProbGain}{+1.56 \pm 0.02}
+\newcommand{\SeedSpread}{---}
 \newcommand{\KappaRatioAll}{1.025}
 \newcommand{\KappaRatioAllRange}{[1.016, 1.034]}
 \newcommand{\KappaRatioMulti}{1.023}
@@ -123,9 +124,9 @@
 \newcommand{\ArtefactNoiseMilli}{22.4}
 \newcommand{\ArtefactPrior}{23.1}
 \newcommand{\ArtefactTestWalks}{2000}
-\newcommand{\NoiseComparisonSeeds}{one training seed}
+\newcommand{\NoiseComparisonSeeds}{2 training seeds}
 \newcommand{\NoiseComparisonScenes}{5000}
-\newcommand{\NoiseKappaSummary}{0.451}
+\newcommand{\NoiseKappaSummary}{0.450}
 \newcommand{\NoiseKappaSummaryExcess}{20}
 \newcommand{\NoiseKappaSummaryGain}{16}
 \newcommand{\NoiseKappaSummaryLearned}{90}
@@ -139,14 +140,14 @@
 \newcommand{\NoiseLengthSummaryExcess}{5}
 \newcommand{\NoiseLengthSummaryGain}{5}
 \newcommand{\NoiseLengthSummaryLearned}{39}
-\newcommand{\NoiseLengthSummaryCover}{0.89}
+\newcommand{\NoiseLengthSummaryCover}{0.90}
 \newcommand{\NoiseTotalSummaryNats}{6.2}
 \newcommand{\NoiseSpeedSummaryNats}{5.1}
 \newcommand{\NoiseSpeedSummary}{0.0045}
 \newcommand{\NoiseSpeedSummaryCover}{0.89}
-\newcommand{\NoiseKappaGraph}{0.449}
-\newcommand{\NoiseKappaGraphExcess}{19}
-\newcommand{\NoiseKappaGraphGain}{16}
+\newcommand{\NoiseKappaGraph}{0.451}
+\newcommand{\NoiseKappaGraphExcess}{20}
+\newcommand{\NoiseKappaGraphGain}{17}
 \newcommand{\NoiseKappaGraphLearned}{90}
 \newcommand{\NoiseKappaGraphCover}{0.90}
 \newcommand{\NoiseDtauGraph}{0.0506}
@@ -158,8 +159,8 @@
 \newcommand{\NoiseLengthGraphExcess}{8}
 \newcommand{\NoiseLengthGraphGain}{8}
 \newcommand{\NoiseLengthGraphLearned}{-3}
-\newcommand{\NoiseLengthGraphCover}{0.90}
-\newcommand{\NoiseTotalGraphNats}{6.6}
+\newcommand{\NoiseLengthGraphCover}{0.89}
+\newcommand{\NoiseTotalGraphNats}{6.5}
 \newcommand{\NoiseSpeedGraphNats}{5.4}
 \newcommand{\NoiseSpeedGraph}{0.0033}
 \newcommand{\NoiseSpeedGraphCover}{0.89}
@@ -185,20 +186,21 @@
 \newcommand{\NoiseParametersSummary}{109\,890}
 \newcommand{\NoiseMinutesSummary}{11}
 \newcommand{\NoiseParametersGraph}{244\,677}
-\newcommand{\NoiseMinutesGraph}{102}
-\newcommand{\NoiseLogProbGain}{+0.33 \pm 0.02}
-\newcommand{\NoiseKappaRatioAll}{0.997}
-\newcommand{\NoiseKappaRatioAllRange}{[0.988, 1.005]}
-\newcommand{\NoiseKappaRatioMulti}{0.996}
-\newcommand{\NoiseKappaRatioMultiRange}{[0.986, 1.005]}
-\newcommand{\NoiseDtauRatioAll}{1.001}
-\newcommand{\NoiseDtauRatioAllRange}{[0.995, 1.007]}
-\newcommand{\NoiseDtauRatioMulti}{1.004}
-\newcommand{\NoiseDtauRatioMultiRange}{[0.996, 1.012]}
+\newcommand{\NoiseMinutesGraph}{98}
+\newcommand{\NoiseLogProbGain}{+0.33 \pm 0.01}
+\newcommand{\NoiseSeedSpread}{0.9}
+\newcommand{\NoiseKappaRatioAll}{1.002}
+\newcommand{\NoiseKappaRatioAllRange}{[0.994, 1.010]}
+\newcommand{\NoiseKappaRatioMulti}{1.000}
+\newcommand{\NoiseKappaRatioMultiRange}{[0.990, 1.009]}
+\newcommand{\NoiseDtauRatioAll}{1.002}
+\newcommand{\NoiseDtauRatioAllRange}{[0.996, 1.008]}
+\newcommand{\NoiseDtauRatioMulti}{1.006}
+\newcommand{\NoiseDtauRatioMultiRange}{[0.998, 1.013]}
 \newcommand{\NoiseLengthRatioAll}{1.025}
-\newcommand{\NoiseLengthRatioAllRange}{[1.019, 1.031]}
+\newcommand{\NoiseLengthRatioAllRange}{[1.019, 1.030]}
 \newcommand{\NoiseLengthRatioMulti}{1.031}
-\newcommand{\NoiseLengthRatioMultiRange}{[1.023, 1.039]}
+\newcommand{\NoiseLengthRatioMultiRange}{[1.024, 1.038]}
 \newcommand{\NoiseNoSpeedComparisonSeeds}{one training seed}
 \newcommand{\NoiseNoSpeedComparisonScenes}{5000}
 \newcommand{\NoiseNoSpeedKappaSummary}{0.453}
@@ -238,6 +240,7 @@
 \newcommand{\NoiseNoSpeedParametersGraph}{241\,529}
 \newcommand{\NoiseNoSpeedMinutesGraph}{95}
 \newcommand{\NoiseNoSpeedLogProbGain}{+0.02 \pm 0.01}
+\newcommand{\NoiseNoSpeedSeedSpread}{---}
 \newcommand{\NoiseNoSpeedKappaRatioAll}{0.992}
 \newcommand{\NoiseNoSpeedKappaRatioAllRange}{[0.982, 1.001]}
 \newcommand{\NoiseNoSpeedKappaRatioMulti}{0.992}
@@ -373,8 +376,8 @@ all & $1.025$ $[1.016, 1.034]$ & $1.015$ $[1.009, 1.022]$ & $1.023$ $[1.017, 1.0
 \newcommand{\NoiseComparisonRows}{\multicolumn{6}{l}{\emph{one target, 1000 scenes}} \\
 guess the prior mean & 0.845 & 0.0584 & 22.6 & 0.8547 & --- \\
 existing checkpoint (summaries, MAF) & 0.481 & 0.0519 & 22.6 & 0.0128 & 84 / 79 / 79 / 47 \\
-summaries, NSF & 0.461 & 0.0509 & 22.6 & 0.0044 & 89 / 88 / 90 / 90 \\
-graph embedding, NSF & 0.461 & 0.0503 & 22.6 & 0.0034 & 89 / 89 / 90 / 88 \\
+summaries, NSF & 0.459 & 0.0509 & 22.6 & 0.0044 & 89 / 88 / 90 / 89 \\
+graph embedding, NSF & 0.464 & 0.0503 & 22.6 & 0.0035 & 89 / 89 / 90 / 87 \\
 summaries, trained without noise & 0.469 & 0.0512 & 22.6 & 0.0196 & 87 / 88 / 90 / 4 \\
 graph embedding, trained without noise & 0.541 & 0.0510 & 22.6 & 0.0470 & 86 / 89 / 90 / 0 \\
 exact floor & 0.389 & 0.0470 & 22.6 & --- & 89 / 89 / 91 \\
@@ -382,14 +385,14 @@ exact floor & 0.389 & 0.0470 & 22.6 & --- & 89 / 89 / 91 \\
 \multicolumn{6}{l}{\emph{2--5 targets, 4000 scenes}} \\
 guess the prior mean & 0.863 & 0.0581 & 22.8 & 0.8495 & --- \\
 existing checkpoint (summaries, MAF) & 0.472 & 0.0516 & 22.6 & 0.0137 & 84 / 78 / 78 / 48 \\
-summaries, NSF & 0.448 & 0.0504 & 22.1 & 0.0045 & 90 / 89 / 89 / 89 \\
-graph embedding, NSF & 0.446 & 0.0506 & 22.8 & 0.0032 & 90 / 89 / 90 / 89 \\
+summaries, NSF & 0.448 & 0.0504 & 22.1 & 0.0046 & 90 / 89 / 90 / 89 \\
+graph embedding, NSF & 0.448 & 0.0507 & 22.8 & 0.0033 & 90 / 89 / 89 / 89 \\
 summaries, trained without noise & 0.456 & 0.0505 & 22.1 & 0.0196 & 88 / 88 / 89 / 3 \\
 graph embedding, trained without noise & 0.539 & 0.0516 & 22.8 & 0.0477 & 86 / 89 / 89 / 0 \\
 exact floor & 0.374 & 0.0474 & 21.1 & --- & 91 / 90 / 90 \\}
-\newcommand{\NoiseRatioRows}{one target & $1.000$ $[0.982, 1.019]$ & $0.987$ $[0.975, 1.000]$ & $1.000$ $[0.998, 1.002]$ & $0.783$ $[0.715, 0.856]$ \\
-2--5 targets & $0.996$ $[0.986, 1.005]$ & $1.004$ $[0.996, 1.012]$ & $1.031$ $[1.023, 1.039]$ & $0.715$ $[0.685, 0.747]$ \\
-all & $0.997$ $[0.988, 1.005]$ & $1.001$ $[0.995, 1.007]$ & $1.025$ $[1.019, 1.031]$ & $0.728$ $[0.700, 0.758]$ \\}
+\newcommand{\NoiseRatioRows}{one target & $1.010$ $[0.992, 1.027]$ & $0.989$ $[0.978, 1.000]$ & $1.000$ $[0.998, 1.002]$ & $0.795$ $[0.729, 0.864]$ \\
+2--5 targets & $1.000$ $[0.990, 1.009]$ & $1.006$ $[0.998, 1.013]$ & $1.031$ $[1.024, 1.038]$ & $0.725$ $[0.697, 0.755]$ \\
+all & $1.002$ $[0.994, 1.010]$ & $1.002$ $[0.996, 1.008]$ & $1.025$ $[1.019, 1.030]$ & $0.739$ $[0.712, 0.768]$ \\}
 \newcommand{\NoiseNoSpeedComparisonRows}{\multicolumn{5}{l}{\emph{one target, 1000 scenes}} \\
 guess the prior mean & 0.845 & 0.0584 & 22.6 & --- \\
 summaries, NSF & 0.463 & 0.0508 & 22.7 & 89 / 88 / 91 \\

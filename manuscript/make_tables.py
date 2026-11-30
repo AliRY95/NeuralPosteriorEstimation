@@ -263,6 +263,14 @@ def comparison_macros(report: dict, prefix: str) -> dict[str, str]:
         values[f"{prefix}Minutes{word}"] = f"{minutes:.0f}"
     gain, error = everything["gnn_minus_summary_log_prob"]
     values[f"{prefix}LogProbGain"] = rf"{gain:+.2f} \pm {error:.2f}"
+    # Largest relative difference between training seeds, over the networks and parameters.
+    spreads = [
+        np_spread(everything[model]["rmse_per_seed"][name])
+        for model in ("summary", "gnn")
+        for name in shorts
+        if seeds > 1
+    ]
+    values[f"{prefix}SeedSpread"] = f"{100 * max(spreads):.1f}" if spreads else "---"
     for name, short in shorts.items():
         for group, word in ((everything, "All"), (several, "Multi")):
             ratio, low, high = group["gnn_over_summary_rmse"][name]

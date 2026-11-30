@@ -537,7 +537,7 @@ is also clearly larger than the $\NoiseKappaGraph$ after it.
 
 \paragraph{Reading.} The disadvantage of the graph embedding in $\kappa$ and $d_\tau$ disappears when the precision of $s$ is no longer extreme. What
 is left is $L$, which is not learned. Section~\ref{sec:nospeed} removes $s$ from the outputs, and then it is.
-The graph embedding and the summaries agree on $\kappa$ and $d_\tau$ for one training seed each, so the spread between training runs is still unknown.
+The two training seeds differ by at most $\NoiseSeedSpread\%$ in the errors of $\kappa$, $d_\tau$ and $L$.
 \else
 This run has not finished. Its results will appear here once \path{data/gnn_comparison_noise0.01.json} exists.
 \fi
@@ -592,7 +592,7 @@ what kept the graph embedding from learning $L$ is that $s$ was among its output
 of the prior by $\NoiseTotalGraphNats$ nats with $s$ and by $\NoiseNoSpeedTotalGraphNats$ without it, so nearly all of the loss is about $s$. It might also be a matter of time: with
 $s$ the best epoch is the last of the 60, when the step size has decayed to zero, so a longer schedule might have found $L$ too. Without $s$ both networks
 overfit from epoch $24$ (graph embedding) and $18$ (summaries) on, so more simulations or regularisation might narrow the gap to the floor. Neither was tried,
-and these are results of a single training seed.
+and the results without $s$ are from one training seed, with $s$ from two that differ by at most $\NoiseSeedSpread\%$.
 
 \paragraph{Use.} With one NK cell the graph embedding is worth no more than the summaries, and takes $\NoiseNoSpeedMinutesGraph$ minutes to train
 against $\NoiseNoSpeedMinutesSummary$. Scenes with many cells need a graph, which is the subject of Section~\ref{sec:cells}. Where $s$ is wanted it is better

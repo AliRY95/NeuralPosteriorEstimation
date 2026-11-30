@@ -171,9 +171,10 @@ def scene_figures(args) -> list[Path]:
     titles = {"multi": "2-5 targets", "single": "one target"}
     paths = []
     tag = f"noise{args.noise:g}" if args.noise else "noise_free"
+    inferred = ", without s" if args.variant == "without_speed" else ""
     for group, mask in (("multi", counts >= 2), ("single", counts == 1)):
         rows = [("floor", FLOOR), *[(m, {"summary": SUMMARY, "gnn": GRAPH}[m]) for m in results]]
-        title = f"Inferred against true, {titles[group]}, {tag.replace('_', '-')}"
+        title = f"Inferred against true, {titles[group]}, {tag.replace('_', '-')}{inferred}"
         fig, axes = figure_of_panels(
             [label for _, label in rows], list(names), f"{title} ({mask.sum()} scenes)"
         )
@@ -198,11 +199,11 @@ def scene_figures(args) -> list[Path]:
                 best = key == "floor"
                 caption(ax, theta[mask, c], estimate[mask], (low + high) / 2, bound, best)
         paths.append(save(fig, f"inferred_vs_true_{group}_{tag}_{args.variant}"))
-    paths += interval_figure(args, results, theta, counts, names, tag)
+    paths += interval_figure(args, results, theta, counts, names, tag, inferred)
     return paths
 
 
-def interval_figure(args, results, theta, counts, names, tag) -> list[Path]:
+def interval_figure(args, results, theta, counts, names, tag, inferred) -> list[Path]:
     """Posterior means with 90% intervals for a few scenes, sorted by the true value."""
     rng = np.random.default_rng(5)
     candidates = np.flatnonzero(counts >= 2)
@@ -211,7 +212,8 @@ def interval_figure(args, results, theta, counts, names, tag) -> list[Path]:
     fig, axes = figure_of_panels(
         [label for _, label in rows],
         list(names),
-        f"90% intervals of {len(chosen)} random scenes with 2-5 targets, {tag.replace('_', '-')}",
+        f"90% intervals of {len(chosen)} random scenes with 2-5 targets, "
+        f"{tag.replace('_', '-')}{inferred}",
         "Dots: posterior means. Vertical lines: 90% intervals. Diagonal: a perfect estimate.",
     )
     several = counts >= 2

@@ -102,21 +102,22 @@ the same and the noise is the same up to its size. Default `--noise 0.01` in `tr
   intervals contain the truth in 0 % of cases, the log probability falls from 4.0 to −41. The summary network: 0.447 to 0.462, `s` coverage 4 %, −18.
 - Noise-free and noisy networks, caches and reports are kept in separate folders (`artifacts/gnn_comparison/noise_0.01/`, `data/*_noise0.01*.json`).
 
-### Result: graph embedding against summaries, 1 % noise (one seed, 5000 test scenes)
+### Result: graph embedding against summaries, 1 % noise (two seeds, 5000 test scenes)
 
 | | kappa | d_tau | target_L, 2–5 targets | s |
 |---|---|---|---|---|
-| summaries, NSF: RMSE | 0.451 | 0.0505 | 22.1 | 0.0045 |
-| graph, NSF: RMSE | 0.449 | 0.0506 | 22.8 | 0.0033 |
+| summaries, NSF: RMSE | 0.450 | 0.0505 | 22.1 | 0.0045 |
+| graph, NSF: RMSE | 0.451 | 0.0506 | 22.8 | 0.0033 |
 | exact floor (noise-free turns) | 0.377 | 0.0473 | 21.1 | — |
 | summaries: learned share | 90 % | 73 % | 39 % | |
 | graph: learned share | 90 % | 72 % | −3 % | |
-| graph / summaries, 95 % interval | 0.997 [0.988, 1.005] | 1.001 [0.995, 1.007] | 1.031 [1.023, 1.039] | 0.728 |
+| graph / summaries, 95 % interval | 1.002 [0.994, 1.010] | 1.002 [0.996, 1.008] | 1.031 [1.024, 1.038] | 0.739 [0.712, 0.768] |
 
 - **The graph embedding now equals the summaries for `kappa` and `d_tau`** (noise-free it was 2.5 % and 1.5 % worse) and still learns nothing about `target_L`.
   That changes when `s` is left out of the outputs (next result). Both networks are calibrated.
 - Networks trained without noise and tested with it: `s` intervals contain the truth in 0 % (graph) and 3 % (summaries) of scenes, `kappa` error 0.539 (graph), 0.458 (summaries).
-- One seed. Files: `data/gnn_comparison_noise0.01.json`, figures in `plot/inferred_vs_true/` (git-ignored).
+- Two seeds. They differ by at most 0.9 % (`kappa` of the graph) and the error of `target_L` (2–5 targets) is 22.80 for both seeds of the graph, so
+  learning nothing is not an accident of one run. Files: `data/gnn_comparison_noise0.01.json`, figures in `plot/inferred_vs_true/` (git-ignored).
 
 ### Result: cell graph, 1 % noise (two seeds, 3000 test scenes)
 
@@ -129,16 +130,16 @@ the same and the noise is the same up to its size. Default `--noise 0.01` in `tr
 
 - 1 % noise costs about 1 %, and the two seeds agree to 0.4 %. A likely reason for the robustness is that the cell graph does not infer `s` (not tested).
   Networks trained without noise: `kappa` 0.473 and coverage 85 % on noisy tracks, the other parameters nearly unchanged. Six NK cells: `L` 19.6, as noise-free.
-- The longest step now measures the speed only to 2.7 % (median relative error), so the speed would have to become an output if it matters.
+- The longest step now measures the speed only to 2.7 % (median relative error). If the speed matters, infer it with a network of its own.
 
 ### Result: the same without `s` among the outputs (one seed, 1 % noise, 5000 test scenes)
 
-`VARIANT=without_speed`: same walks, noise, test scenes, flow, batch size and schedule; three outputs instead of four. Brackets: with `s` (above).
+`VARIANT=without_speed`: same walks, noise, test scenes, flow, batch size and schedule; three outputs instead of four. Brackets: with `s` (above, two seeds).
 
 | | kappa | d_tau | target_L, 2–5 targets |
 |---|---|---|---|
-| summaries, NSF: RMSE | 0.453 (0.451) | 0.0504 (0.0505) | 22.1 (22.1) |
-| graph, NSF: RMSE | 0.449 (0.449) | 0.0500 (0.0506) | 22.2 (22.8) |
+| summaries, NSF: RMSE | 0.453 (0.450) | 0.0504 (0.0505) | 22.1 (22.1) |
+| graph, NSF: RMSE | 0.449 (0.451) | 0.0500 (0.0506) | 22.2 (22.8) |
 | exact floor (noise-free turns) | 0.377 | 0.0473 | 21.1 |
 | summaries: learned share | 89 % (90 %) | 73 % (73 %) | 37 % (39 %) |
 | graph: learned share | 90 % (90 %) | 77 % (72 %) | 35 % (−3 %) |
@@ -152,10 +153,10 @@ the same and the noise is the same up to its size. Default `--noise 0.01` in `tr
   With one NK cell the graph embedding has no advantage: the summaries train in 11 minutes, it takes 95.
 - Without `s` both networks overfit: the best epoch is 24 (graph) and 18 (summaries) of 60, and the training loss keeps falling (graph 2.89 at the end against 3.04 at
   its best validation epoch). More training simulations, or regularisation, might narrow the gap to the floor. Not tried.
-- Coverage of 90 % intervals, all scenes: graph 90 / 88 / 90 %, summaries 89 / 89 / 90 % (`kappa`, `d_tau`, `target_L`). One seed: the spread between training runs is unknown.
-  Files: `data/gnn_comparison_noise0.01_without_speed.json`.
+- Coverage of 90 % intervals, all scenes: graph 90 / 88 / 90 %, summaries 89 / 89 / 90 % (`kappa`, `d_tau`, `target_L`). One seed, so the spread between training
+  runs is unknown here. Files: `data/gnn_comparison_noise0.01_without_speed.json`.
 
-### Runs in progress (2026-11-30)
+### Nothing is running (2026-11-30)
 
-`noise-queue` (a systemd user service) is training seed 2 of the comparison with `s`, the last run. Frozen code in `artifacts/*/code_snapshot_noise`. When it lands,
-`data/gnn_comparison_noise0.01.json` has two seeds: update the first noisy table here and in the manuscript.
+All planned runs are done (frozen code in `artifacts/*/code_snapshot_noise`). Possible next runs, none started: a second seed without `s`, more training simulations
+(the networks without `s` overfit), an ablation of the edge features, and the changes to the model that the user is considering (`08`). Ask before starting any.
