@@ -6,6 +6,8 @@ Use `../myEnv/bin/python` (Python 3.12) from the repository root. The readme has
 
     python -m pytest test                              # about 2 minutes
     python information_limits.py                       # exact floor and bound -> data/information_limits.json
+    python information_limits.py speed --scenes 800    # what the speed says about target_L -> data/speed_information.json
+    python speed_artifact.py                           # a network that uses it -> data/speed_artifact.json
     ./run_gnn_comparison.sh 1 2                        # graph against summaries, several hours on a CPU
     python train_gnn_comparison.py evaluate            # score whatever is trained -> data/gnn_comparison.json
     VARIANT=without_speed ./run_gnn_comparison.sh 1    # the same without inferring s (-> ..._without_speed.json)

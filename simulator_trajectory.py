@@ -6,7 +6,8 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.special import k1e, kv
 
-_ADAPTIVE_SPEED_GRAD_EPS = 1e-4
+# Distance from a target, in units of its decay length, at which a walker stops moving.
+SLOW_DOWN_RADIUS = 1e-4
 _LINEAR_SLOPE = 0.01
 _FIELD_CORE_RADIUS = np.sqrt(1e-5)
 # Below this magnitude the Bessel gradient is about to underflow to zero.
@@ -229,6 +230,8 @@ def simulate_codling_walk(
     - turn_bias_mode: "wrapped" or "legacy" (default).
     - s (float): speed (distance units per time unit). In the cancer field the walker slows down
       and stops close to a target; in the linear field the speed is constant. Default: 1.0
+    - slow_down_radius (float): distance from a target, in units of its decay length, at which the
+      walker stops. The default is so small that the slow-down is below 0.01% at one decay length.
     - lambda_ (float): Poisson turn rate λ (events per unit time). Default: 0.5
     - theta_init (float|None): initial heading in radians; None draws uniformly.
     - seed (int|None): RNG seed for reproducible trajectory. Default: None
@@ -245,6 +248,9 @@ def simulate_codling_walk(
     if turn_bias_mode not in ("legacy", "wrapped"):
         raise ValueError("turn_bias_mode must be 'legacy' or 'wrapped'")
     theta_init = config.get("theta_init")
+    slow_down_radius = float(config.get("slow_down_radius", SLOW_DOWN_RADIUS))
+    if not slow_down_radius > 0:
+        raise ValueError("slow_down_radius must be positive")
     if not np.isfinite([kappa, d_tau, s, lambda_, T_max]).all():
         raise ValueError("simulation parameters must be finite")
     if kappa < 0 or s < 0 or lambda_ <= 0 or T_max < 0:
@@ -262,7 +268,7 @@ def simulate_codling_walk(
             return cancer_fields_gradient(x, y, targets, parameters)
 
         max_grad = max(
-            target.strength / (2.0 * np.pi) * np.sqrt(p) * kv(1, _ADAPTIVE_SPEED_GRAD_EPS)
+            target.strength / (2.0 * np.pi) * np.sqrt(p) * kv(1, slow_down_radius)
             for target, p in zip(targets, parameters, strict=True)
         )
     elif field_type == "linear":
@@ -463,7 +469,7 @@ def cancer_stopping_radius(theta: dict, config: dict) -> float:
     if "targets" in config and len(config["targets"]) != 1:
         raise ValueError("a single stopping radius is not defined for multiple target fields")
     (parameter,) = _source_parameters(theta, config, _stopping_target(config))
-    return _ADAPTIVE_SPEED_GRAD_EPS / np.sqrt(parameter)
+    return float(config.get("slow_down_radius", SLOW_DOWN_RADIUS)) / np.sqrt(parameter)
 
 
 def mean_first_passage_time(

@@ -30,7 +30,8 @@ Weights (`*.pt`) are git-ignored; the `.json` twin has the settings. All were tr
 
 ## Result files (tracked)
 
-- `data/information_limits.json`: exact floor and bound. `data/gnn_comparison.json`: graph against summaries, and
+- `data/information_limits.json`: exact floor and bound. `data/speed_information.json`: what the speed reveals about `target_L`.
+  `data/speed_artifact.json`: a network that exploits it. `data/gnn_comparison.json`: graph against summaries, and
   `data/gnn_comparison_without_speed.json` the same without inferring `s` (written when that run ends).
   `data/cell_graph.json`: cell graph against the exact floor (the same).
 - `data/single_target_comparison.json`: old single-target against raw multi-target checkpoint.

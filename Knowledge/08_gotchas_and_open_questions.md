@@ -42,6 +42,9 @@ of the cell types, and a model with localisation noise and pauses, in units of c
 
 ## Modelling choices to settle
 
+Points 1 to 3 concern the experimental data, which the user has put aside for now (2026-11-29, `01`). Raise them only when the user
+returns to measured tracks.
+
 1. **Labels are a guess**: the more mobile half of the tracks is called NK. Nothing validates this.
 2. **Experimental trainer.** It assumes a known initial heading towards the target, unwrapped angles (`legacy` turning) and `p` in place
    of a length. The multi-target trainer avoids all three and covers one target.

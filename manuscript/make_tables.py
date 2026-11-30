@@ -2,9 +2,9 @@
 
     python manuscript/make_tables.py        # from the repository root
 
-Reads data/information_limits.json, data/gnn_comparison.json (and its variant without speed),
-data/cell_graph.json and the 400-step validation report, and writes manuscript/generated.tex.
-Reports that do not exist yet are marked as pending in the manuscript.
+Reads data/information_limits.json, data/speed_information.json, data/gnn_comparison.json (and its
+variant without speed), data/cell_graph.json and the 400-step validation report, and writes
+manuscript/generated.tex. Reports that do not exist yet are marked as pending in the manuscript.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ DIGITS = {"kappa": 3, "d_tau": 4, "target_L": 1, "s": 4}
 # Widths of the prior box, and the entropy of a Gaussian in units of the logarithm of its SD.
 WIDTHS = {"kappa": 3.0, "d_tau": 0.2, "target_L": 79.0, "s": 2.99}
 GAUSSIAN = math.sqrt(2 * math.pi * math.e)
+SLOW_DOWN_RADIUS = 1e-4
 LONG_REPORT = "NN/multitarget_summary_400/posterior_flat_multi_target_cancer.validation.json"
 
 
@@ -57,6 +58,44 @@ def limits_table(limits: dict) -> str:
 def inferred(report: dict) -> list[str]:
     """The inferred parameters of a comparison: without the speed there are three."""
     return [name for name in SYMBOLS if name in report["groups"]["all"]["summary"]["rmse"]]
+
+
+def noise_label(noise: float) -> str:
+    if noise == 0:
+        return "none"
+    if noise < 0.005:
+        return rf"$10^{{{round(math.log10(noise))}}}$"
+    return rf"{100 * noise:g}\%"
+
+
+def speed_table(speed: dict) -> str:
+    """Error of L from the speeds of the present simulator, by the error of a measured speed."""
+    entry = speed["radii"][f"{SLOW_DOWN_RADIUS:g}"]
+    rows = []
+    for label, key in [("turns only", "turns")] + [
+        (noise_label(noise), f"both {noise:g}") for noise in speed["noise"]
+    ]:
+        cells = [label]
+        for group in ("1 target", "2-5 targets"):
+            rmse, error = entry[group]["rmse"][key], entry[group]["standard_error"][key]
+            cells.append(rf"${number('target_L', rmse)} \pm {number('target_L', error)}$")
+        rows.append(" & ".join(cells) + r" \\")
+    return "\n".join(rows)
+
+
+def slow_down_table(speed: dict) -> str:
+    """Error of L, from speeds and turns, when the walker stops further away from a target."""
+    rows = []
+    for radius, entry in speed["radii"].items():
+        cells = [f"${float(radius):g}$"]
+        for group in ("1 target", "2-5 targets"):
+            rmse = entry[group]["rmse"]
+            cells += [number("target_L", rmse[f"both {noise:g}"]) for noise in (0.01, 0.05, 0.1)]
+        frozen = sum(entry[group]["frozen"] for group in entry)
+        total = sum(entry[group]["frozen"] + entry[group]["scenes"] for group in entry)
+        cells.append(f"{100 * frozen / total:.1f}")
+        rows.append(" & ".join(cells) + r" \\")
+    return "\n".join(rows)
 
 
 def comparison_table(report: dict) -> str:
@@ -229,6 +268,12 @@ def macros(limits: dict, report: dict | None, long: dict) -> dict[str, str]:
                 - block["all"]["exact_known_L"]["rmse"][name] / block["all"]["exact"]["rmse"][name]
             )
             values[f"{short}KnownGain{word}"] = f"{100 * max(change, 0):.1f}"
+    for steps, word in (("100", "Hundred"), ("200", "TwoHundred")):
+        exact = limits["steps"][steps]["all"]
+        values[f"MoreTurns{word}"] = f"{exact['mean_turns']:.0f}"
+        values["LimitScenesExtra"] = str(exact["scenes"])
+        for name, short in (("kappa", "Kappa"), ("d_tau", "Dtau")):
+            values[f"{short}MoreTurns{word}"] = number(name, exact["exact"]["rmse"][name])
     exact = limits["steps"]["400"]
     for name, short in (("kappa", "Kappa"), ("d_tau", "Dtau"), ("target_L", "Length")):
         floor = exact["all"]["exact"]["rmse"][name]
@@ -263,6 +308,25 @@ def main() -> None:
     )
     tables = {"LimitsRows": limits_table(limits), "LongRows": long_table(limits, long)}
     values = macros(limits, report, long)
+    speed = load("speed_information")
+    if speed:
+        tables["SpeedRows"] = speed_table(speed)
+        tables["SlowDownRows"] = slow_down_table(speed)
+        entry = speed["radii"][f"{SLOW_DOWN_RADIUS:g}"]
+        for group, word in (("1 target", "Single"), ("2-5 targets", "Multi")):
+            rmse = entry[group]["rmse"]
+            values[f"LengthSpeedRounding{word}"] = number("target_L", rmse["both 1e-06"])
+            slow = speed["radii"]["0.1"][group]["rmse"]["both 0.05"]
+            values[f"LengthSlowFive{word}"] = number("target_L", slow)
+        values["SpeedScenes"] = str(speed["scenes"])
+    artifact = load("speed_artifact")
+    if artifact:
+        rmse = {row["noise"]: row["rmse"] for row in artifact["results"]}
+        values["ArtefactClean"] = number("target_L", rmse[0.0])
+        values["ArtefactNoiseSmall"] = number("target_L", rmse[1e-4])
+        values["ArtefactNoiseMilli"] = number("target_L", rmse[1e-3])
+        values["ArtefactPrior"] = number("target_L", artifact["results"][0]["prior_mean_guess"])
+        values["ArtefactTestWalks"] = str(artifact["test_walks"])
     for block, prefix in ((report, ""), (no_speed, "NoSpeed")):
         if block:
             tables[f"{prefix}ComparisonRows"] = comparison_table(block)
@@ -276,7 +340,12 @@ def main() -> None:
     for name, value in (values | tables).items():
         lines.append(rf"\newcommand{{\{name}}}{{{value}}}")
     (ROOT / "manuscript/generated.tex").write_text("\n".join(lines) + "\n")
-    blocks = {"GNN comparison": report, "GNN without speed": no_speed, "cell graph": cells}
+    blocks = {
+        "speed information": speed,
+        "GNN comparison": report,
+        "GNN without speed": no_speed,
+        "cell graph": cells,
+    }
     missing = [name for name, block in blocks.items() if not block]
     print("wrote manuscript/generated.tex" + (f"; still missing: {missing}" if missing else ""))
 

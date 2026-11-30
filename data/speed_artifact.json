@@ -1,0 +1,33 @@
+{
+  "targets": 1,
+  "train_walks": 40000,
+  "test_walks": 2000,
+  "noise_unit": "distance units of the simulator; a step is at most 3",
+  "results": [
+    {
+      "noise": 0.0,
+      "rmse": 6.787200228894548,
+      "prior_mean_guess": 23.130640029907227
+    },
+    {
+      "noise": 0.0001,
+      "rmse": 18.668917810052104,
+      "prior_mean_guess": 23.130640029907227
+    },
+    {
+      "noise": 0.001,
+      "rmse": 22.443683932120432,
+      "prior_mean_guess": 23.130640029907227
+    },
+    {
+      "noise": 0.01,
+      "rmse": 23.816450042328924,
+      "prior_mean_guess": 23.130640029907227
+    },
+    {
+      "noise": 0.1,
+      "rmse": 24.05217803650272,
+      "prior_mean_guess": 23.130640029907227
+    }
+  ]
+}

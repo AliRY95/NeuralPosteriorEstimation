@@ -1,4 +1,5 @@
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -54,6 +55,19 @@ def test_masks_and_counts_cover_the_requested_grid():
     assert counts == {(1, 2), (1, 5), (4, 2), (4, 5)}
     assert (data["lengths"][~data["target_mask"]] == 0).all()
     assert (data["lengths"][data["target_mask"]] >= 1).all()
+
+
+def test_training_and_test_scenes_have_the_same_counts(tmp_path):
+    args = SimpleNamespace(root=tmp_path, samples=50, workers=1)
+    seeds = {"train": train_cell_graph.TRAIN_SEED, "test": train_cell_graph.TEST_SEED}
+    data = {name: train_cell_graph.dataset(args, name, 60, seed) for name, seed in seeds.items()}
+    counts = {
+        name: sorted(zip(d["nk_mask"].sum(1), d["target_mask"].sum(1), strict=True))
+        for name, d in data.items()
+    }
+    everything = sorted((m, n) for m in range(1, 7) for n in range(1, 6))
+    assert counts["train"] == counts["test"] == sorted(everything * 2)
+    assert not np.array_equal(data["train"]["nk_theta"], data["test"]["nk_theta"])
 
 
 def test_outputs_are_normalised_and_one_per_present_cell():
@@ -204,3 +218,8 @@ def test_training_and_evaluation_run_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["x", "evaluate", *common, *small])
     train_cell_graph.main()
     assert report.exists()
+    # The test scenes must be exactly what the training generator yields for the other seed.
+    expected = cell_scene.simulate_cell_dataset(16, train_cell_graph.TEST_SEED, sequence_length=50)
+    with np.load(tmp_path / "run" / "cache" / "test_16_50.npz") as data:
+        for key, value in expected.items():
+            np.testing.assert_array_equal(data[key], value)

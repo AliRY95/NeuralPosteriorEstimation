@@ -309,3 +309,33 @@ def test_own_length_changes_the_walk_and_must_be_valid():
     with pytest.raises(ValueError, match="physical target length"):
         bad = {**config, "targets": [{"x": 20, "y": 0, "L": -1.0}]}
         simulate_codling_walk({"kappa": 2.0, "d_tau": 0.2}, bad)
+
+
+def test_slow_down_radius_defaults_to_the_old_rule_and_must_be_positive():
+    config = {**CONFIG, "seed": 4, "T_max": 30.0}
+    default = simulate_codling_walk(THETA, config)
+    explicit = simulate_codling_walk(THETA, {**config, "slow_down_radius": 1e-4})
+    np.testing.assert_array_equal(default.x, explicit.x)
+    with pytest.raises(ValueError, match="slow_down_radius"):
+        simulate_codling_walk(THETA, {**config, "slow_down_radius": 0.0})
+
+
+def test_slow_down_radius_moves_the_stopping_distance():
+    length = 10.0
+    theta = {"kappa": 2.0, "d_tau": 0.2, "target_L": length}
+    for radius in (1e-4, 0.3):
+        config = {
+            "field_type": "cancer",
+            "target_L_mode": "physical_length",
+            "target_Q": 0.01,
+            "targets": [{"x": 0.0, "y": 0.0}],
+            "slow_down_radius": radius,
+            "initial_x": 0.2 * length,
+            "T_max": 5.0,
+            "s": 0.001,
+            "seed": 1,
+        }
+        assert cancer_stopping_radius(theta, config) == pytest.approx(radius * length)
+        walk = simulate_codling_walk(theta, config)
+        moved = np.hypot(np.diff(walk.x), np.diff(walk.y)).sum() > 0
+        assert moved == (radius < 0.2)

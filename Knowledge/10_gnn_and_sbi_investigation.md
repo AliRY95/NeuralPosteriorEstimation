@@ -43,11 +43,14 @@ Simulator: `cell_scene.py` (1–6 NK cells, 1–5 targets, each cell with its ow
 `simulator_trajectory.py`. The direction is then weighted by `K1(r/L)/L`.
 
 Exact floor (`exact_cell_posterior`), walks of 50 samples: pooling NK cells pays. With 2 or 3 targets the error of `L` falls from about 21.4
-(one NK cell) to 18.2 and 17.5 (six), against a prior SD of 22.8. With one target nothing can be learned, however many NK cells there are.
+(one NK cell) to 18.2 and 17.5 (six), against a prior SD of 22.8. With one target the turns contain nothing about `L`, however many NK cells there
+are. These floors use the turns only (`09`).
 
 ## Result: graph embedding against summaries (one seed, 5000 test scenes)
 
-Same walks, split, flow (NSF), batch size and schedule; only the encoding differs. Numbers, with the tables, are in
+Same walks, split, flow (NSF), batch size and schedule; only the encoding differs. Test scenes come from the training generator with another
+seed. Checked: no shared walk, equal counts, and every parameter and summary has the same distribution (smallest KS p = 0.09).
+ Numbers, with the tables, are in
 [methodology.tex](../manuscript/methodology.tex) and `data/gnn_comparison.json`. Learned share = how much of the reduction in variance that
 the exact floor allows the network achieves (0 % = guessing the prior mean, 100 % = the floor).
 
@@ -66,7 +69,9 @@ the exact floor allows the network achieves (0 % = guessing the prior mean, 100 
   noise-free walk, so this is worth nothing.
 - `s` accounts for about 7.8 of the 9.0 nats by which the graph model beats the prior, so the loss is nearly all about `s`. That could starve
   the other parameters. **This is a hypothesis.** `--variant without_speed` (same walks, three parameters) tests it; result pending.
-- NSF on summaries is calibrated (89–90 %), and better than the existing MAF checkpoint (84 / 78 / 78 %). They differ in more than the flow.
-- The cell graph leaves `s` out, so it does not have this problem. Its results are pending.
+- NSF on summaries is calibrated (89–90 %), and better than the existing MAF checkpoint (84 / 78 / 78 %). That checkpoint was trained on the same
+  200,000 walks (seed 123, and its stored input means match ours), but with another split and schedule. They differ in more than the flow.
+- The cell graph leaves `s` out, so it does not have this problem. Its results are pending. Its test scenes were at first a hand-picked grid
+  of cell counts, unlike the training scenes. Now both come from one generator (`train_cell_graph.py`, 3000 test scenes).
 
 Check before relying on this: `data/gnn_comparison.json` has `model_seeds`.

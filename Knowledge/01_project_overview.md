@@ -26,8 +26,12 @@ calls the chemoattractant field the "cancer field").
 - Numbers are RMSE of the posterior mean on simulated scenes. `s` is read off almost exactly from noise-free walks.
 - Compare a network with its floor by two measures, `09`: how far its RMSE is above the floor, and which share of the reduction in variance
   it achieves. At 50 samples the summary network achieves 90 % for `kappa`, 73 % for `d_tau` and 38 % for `target_L` (2–5 targets). At 400
-  samples 98 %, 90 % and about 47 %. `target_L` has the most left to learn, but with one target there is nothing to learn.
+  samples 98 %, 90 % and about 47 %. `target_L` has the most left to learn. All floors use the turns only. The speed reveals `target_L` exactly in
+  noise-free walks, even with one target, but realistic noise hides it (`09`).
 - A graph embedding of the scene is **not better** than the summaries for these three parameters (one seed so far, `10`).
+- **Current scope, set by the user on 2026-11-29:** train on simulated walks only, ignore the experimental data, and judge networks on
+  synthetic test scenes drawn by the same generator as the training scenes (another seed). Inferring measured tracks comes later.
+  Nothing has been trained on measured data. The only thing training takes from them is the placement radius of 80.
 - Two graph networks exist: one for the same problem as the summaries, and one on a graph of cells with their own parameters (`10`).
 - Nothing can be inferred from the measured tracks yet. They do not resemble the model: localisation noise on nearly still cells, and
   tracking errors. See `08`.

@@ -28,10 +28,11 @@
 \begin{abstract}
 We infer the parameters of a chemotactic random walk from trajectories of natural killer (NK) cells near target cells, using
 neural posterior estimation (NPE). We ask how accurate any such inference can be. For walks whose every turn is observed, the
-posterior can be computed exactly. Its error is a floor for every network that sees only positions, because positions are a
-function of the path. We also derive a Cram\'er--Rao bound that is valid for posterior means under the uniform prior we use,
-which the textbook bound is not, and check it against the exact floor. For a single target the turns carry no information about
-the decay length of the chemoattractant field. With three or more targets its Fisher information diverges, so no Cram\'er--Rao
+posterior given the turns can be computed exactly. Its error is a floor for every network, up to what the speed along the path adds. We
+also derive a Cram\'er--Rao bound that is valid for posterior means under the uniform prior we use, which the textbook bound is not, and
+check it against the exact floor. For a single target the turns carry no information about the decay length of the chemoattractant field.
+The speed does, because walkers slow down near targets, but in the present model the effect is far below any measurement noise. A visible
+slow-down would lower the floor of the decay length. With three or more targets its Fisher information diverges, so no Cram\'er--Rao
 bound exists and the exact floor is the only reference. We compare the floor with a network that uses $57$ summary statistics and with
 a graph embedding of the scene, and extend both to a graph of cells in which every cell has its own parameters. The graph embedding
 does not improve on the summaries for any of the three parameters that matter. The measured tracks, however, do not
@@ -96,6 +97,9 @@ exponent of the mean squared displacement & $1.36$ to $1.93$ & $0.12$ / $0.59$ /
 \caption{Simulated walks ($1000$ scenes with one target, $50$ samples) and measured NK tracks.}
 \label{tab:tracks}
 \end{table}
+
+\paragraph{Scope of the results.} From here on no measured data are used: training and test scenes are simulated, from the same
+generator. The measured tracks enter only through one number, the placement radius of $80$, which came from mislabelled tracks (see above).
 
 \section{Forward model}
 \label{sec:model}
@@ -166,12 +170,15 @@ For any estimator $T(X)$ of a parameter $\theta_j$, $\E\,|T(X)-\theta_j|^2\ge\E\
 $T(g(P,G))$ is a function of $(P,G)$, and the conditional mean has the smallest mean squared error among all such functions.
 \end{proof}
 
-The right-hand side is the \emph{exact floor}. It cannot be beaten on average, by any network, encoding or training budget. It
-may not be reachable, because turns between two recorded positions are not seen.
+The right-hand side requires the full likelihood of the path: its turns and its speeds. In what follows the \emph{exact floor} is the error of
+the posterior given the \emph{turns alone}. That is the true right-hand side only as far as the speeds add nothing. For $\kappa$ and $d_\tau$
+they add almost nothing (Section~\ref{sec:speed}), so no network, encoding or training budget can beat the floor on average by more than
+that. For $L$ they can add everything, so for $L$ the floor is the limit of the turns, and of any data too noisy to show the slow-down near
+targets. The floor may also not be reachable, because turns between two recorded positions are not seen.
 
 \subsection{Likelihood of a path}
 The waiting times do not depend on the parameters. The length of each straight segment fixes $s$, up to the slow-down $f$,
-whose dependence on $L$ we ignore. The heading after the first turn is uniform. What remains is the turns,
+whose dependence on $L$ is left out here and examined in Section~\ref{sec:speed}. The heading after the first turn is uniform. What remains is the turns,
 \begin{equation}
 \ell(\kappa,d_\tau,L)=\sum_{k=2}^{K}\Bigl[\kappa\cos\bigl(\Delta_k+d_\tau\,\delta_k(L)\bigr)-\log\bigl(2\pi I_0(\kappa)\bigr)\Bigr],
 \label{eq:lik}
@@ -237,7 +244,7 @@ $0.473$ for $50$ samples. Posterior means do beat that value, so it is not a flo
 \item \textbf{Sensitivity.} $\mathcal I=\kappa A\,\E\sum_k\delta_k^2$. The expectation is estimated by simulation on a grid in $(\kappa,d_\tau)$, and
 the bound is averaged over $\kappa$: RMSE $\ge\DtauBoundShort$ and $\ge\DtauBoundLong$.
 \item \textbf{Decay length, one target.} $\psi$ points at the target whatever $L$ is, so $\partial_L\psi=0$, $\mathcal I_{LL}=0$, and
-\eqref{eq:bound} gives the prior variance. The turns cannot reduce the error below the prior standard deviation, $22.8$.
+\eqref{eq:bound} gives the prior variance. The turns cannot reduce the error below the prior standard deviation, $22.8$. The speeds can.
 \item \textbf{Decay length, three or more targets.} There are points where the summed gradient vanishes, and their position depends
 on $L$. At a distance $\rho$ from such a point $|\partial_L\psi|$ grows like $1/\rho$, and $\int\rho^{-2}\,\rho\,\dd\rho$ diverges, so
 $\mathcal I_{LL}=\infty$ and the Cram\'er--Rao bound is empty. (For two equal targets the gradient vanishes only at the midpoint, for every
@@ -248,8 +255,9 @@ $L$, and the information is finite.) Only the exact floor is informative here.
 The posterior for the likelihood \eqref{eq:lik} and the uniform prior is evaluated on a grid of $60^3$ cells
 (\path{information_limits.py}). It involves no training. As a check, its $90\%$ intervals should contain the truth in $90\%$ of
 scenes, and they do (Table~\ref{tab:limits}). Knowing $L$ would lower the floor of $\kappa$ by at most $\KappaKnownGainShort\%$ and that of
-$d_\tau$ by at most $\DtauKnownGainShort\%$ for $50$ samples, so ignoring the dependence of $f$ on $L$ is harmless for these two. For $L$
-itself the floor ignores whatever the slow-down reveals in close contacts.
+$d_\tau$ by at most $\DtauKnownGainShort\%$ for $50$ samples. Given the positions the speeds depend on $s$ and $L$ only, so whatever they reveal about
+$L$ can change the floors of $\kappa$ and $d_\tau$ by no more than this. For $L$ itself the floor leaves out what the speeds reveal
+(Section~\ref{sec:speed}).
 
 \begin{table}[h]
 \centering\small
@@ -261,8 +269,9 @@ Samples & Parameter & Prior SD & CR bound & Floor, 1 target & Floor, 2--5 target
 \LimitsRows
 \bottomrule
 \end{tabular}
-\caption{Limits on the RMSE of any estimator built on the recorded positions, from $\LimitScenesShort$ scenes per walk length. The
-Cram\'er--Rao (CR) bound is Proposition~\ref{prop:bound}; the floor is the error of the exact posterior mean given every turn. The
+\caption{Limits on the RMSE of any estimator, from $\LimitScenesShort$ scenes for $50$ and $400$ samples and $\LimitScenesExtra$ for $100$ and
+$200$. The Cram\'er--Rao (CR) bound is Proposition~\ref{prop:bound}; the floor is the error of the exact posterior mean given every turn, without
+the speeds (Section~\ref{sec:speed}). The
 bound lies below the floor, as it must. With one target the floor of $L$ differs from the prior SD only by sampling. $^{*}$For $L$ the bound is the prior SD with one target, and does not exist with three or
 more.}
 \label{tab:limits}
@@ -276,7 +285,7 @@ little about a parameter, the floor is close to the prior and the excess is smal
 \frac{\text{MSE of the prior mean}-\text{MSE of the network}}{\text{MSE of the prior mean}-\text{MSE of the floor}}.
 \label{eq:learned}
 \end{equation}
-It is the fraction of the reduction in variance that the full path allows which the network achieves. The networks see the recorded
+It is the fraction of the reduction in variance that the turns allow which the network achieves. The networks see the recorded
 positions and not the turns in between, so even a perfect network may fall short of $100\%$.
 \begin{itemize}[nosep]
 \ifdefined\ComparisonRows
@@ -284,7 +293,7 @@ positions and not the turns in between, so even a perfect network may fall short
 $\LengthSummaryExcess\%$ for $L$ (the last for scenes with $2$--$5$ targets). Its learned shares are $\KappaSummaryLearned\%$, $\DtauSummaryLearned\%$ and
 $\LengthSummaryLearned\%$. A better network could lower the errors by at most $\KappaSummaryGain\%$, $\DtauSummaryGain\%$ and $\LengthSummaryGain\%$: for
 $\kappa$ and $d_\tau$ most of what the data contain is already used, and for $L$ the floor itself is close to the prior. That the
-data leave most of the uncertainty in $L$ is a property of short walks, and not of the network.
+turns leave most of the uncertainty in $L$ is a property of short walks, and not of the network.
 \fi
 \item \textbf{$400$ samples.} The checkpoint is $\KappaLongExcess\%$ above the floor for $\kappa$, $\DtauLongExcess\%$ for $d_\tau$ and
 $\LengthLongExcess\%$ for $L$. Its learned shares are $\KappaLongLearned\%$, $\DtauLongLearned\%$ and (for $2$--$5$ targets) about $\LengthLongLearned\%$. The
@@ -294,9 +303,9 @@ training.
 \item \textbf{Longer walks help more than better networks.} Going from $49$ to $399$ turns lowers the floor of $\kappa$ from
 $\KappaFloorShort$ to $\KappaFloorLong$ ($\KappaLongerGain\%$) and that of $d_\tau$ from $\DtauFloorShort$ to $\DtauFloorLong$ ($\DtauLongerGain\%$). A perfect
 network on $50$ samples would gain at most the percentages above.
-\item \textbf{One target says nothing about $L$.} No network can change this. With several targets $L$ becomes
-informative only for long walks (floor $\LengthFloorMultiShort$ for $50$ samples, $\LengthFloorMultiLong$ for $400$, against a prior SD of
-$22.8$).
+\item \textbf{The turns of one target say nothing about $L$.} Only the speed does (Section~\ref{sec:speed}). With several targets the
+turns become informative about $L$ only for long walks (floor $\LengthFloorMultiShort$ for $50$ samples, $\LengthFloorMultiLong$ for $400$,
+against a prior SD of $22.8$).
 \end{itemize}
 
 \begin{table}[h]
@@ -314,6 +323,76 @@ Targets & network & floor & network & floor & network & floor\\
 ($\LimitScenesLong$ scenes).}
 \label{tab:long}
 \end{table}
+
+\subsection{What the speed along the path reveals}
+\label{sec:speed}
+The speed of the walker is not constant: it slows down near targets (Section~\ref{sec:model}). The exact floor above leaves this out. With
+the constant $\varepsilon=10^{-4}$ of the simulator the effect is tiny, but in a noise-free walk it is there. Each straight segment shows the
+value $s\,f(x_k;L)$ exactly, so two segments at different distances from the targets determine both $s$ and $L$. The posterior of $L$ is
+computed from the log speeds of all segments, after adding Gaussian noise of relative size $\sigma$, with $s$ integrated out, and is combined with
+the turn likelihood (\texttt{information\_limits.py speed}). Segment times and positions are taken as known, so this is optimistic.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+Error of a speed, $\sigma$ & one target & 2--5 targets\\
+\midrule
+\SpeedRows
+\bottomrule
+\end{tabular}
+\caption{RMSE of $L$ from the turns and the speeds of the present simulator, with standard errors ($\SpeedScenes$ scenes per group). The first
+row uses the turns alone. At zero noise the error is that of the grid. Rare scenes with large errors dominate the small values.}
+\label{tab:speed}
+\end{table}
+
+\begin{itemize}[nosep]
+\item \textbf{Noise-free walks determine $L$}, even with one target. At $\sigma=10^{-6}$, the rounding error of single-precision positions, the
+error is $\LengthSpeedRoundingSingle$ and $\LengthSpeedRoundingMulti$ for one and for several targets. At a noise of $1\%$ nothing is left.
+\item \textbf{It can be exploited.} A small network with two hidden layers that sees the $20$ cleanest steps on a scale where the
+slow-down is visible (\path{speed_artifact.py}) reaches an RMSE of $\ArtefactClean$ for one target, against $\ArtefactPrior$ for guessing
+the prior mean, on $\ArtefactTestWalks$ noise-free test walks. With position noise of $10^{-4}$ distance units (a step is at most $3$) the
+error is $\ArtefactNoiseSmall$, with $10^{-3}$ it is $\ArtefactNoiseMilli$, and with more noise nothing is left. None of the networks
+compared in this document sees the steps on this scale, and their error in $L$ with one target equals the prior SD.
+\item \textbf{It is an artefact for the purpose of inference.} Measured positions are never that precise, so a network that learned this from
+noise-free walks would look better on a noise-free test set and be worthless on measured tracks. The test sets of this document are
+noise-free. Adding measurement noise to the training and test walks removes the temptation, and raises the floors of $\kappa$ and $d_\tau$.
+\item \textbf{Only $L$ changes.} The speeds do not depend on $\kappa$ and $d_\tau$, so their floors stay as they are (by at most
+$\KappaKnownGainShort\%$ and $\DtauKnownGainShort\%$ for $50$ samples).
+\end{itemize}
+
+\paragraph{Would a stronger slow-down lower the floor?} Yes, for $L$. The constant is the radius, in units of $L$, at which the walker stops.
+Table~\ref{tab:slowdown} repeats the calculation for larger radii, with walks simulated under each. With a radius of $0.1$ and speeds measured
+to $5\%$ the error of $L$ would be $\LengthSlowFiveSingle$ for one target and $\LengthSlowFiveMulti$ for $2$ to $5$. How strongly NK cells slow down is a question about the cells, which the
+model does not decide. The speeds would then also stop being constant, which the networks would have to model.
+
+\begin{table}[h]
+\centering\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{rrrrrrrr}
+\toprule
+& \multicolumn{3}{c}{one target} & \multicolumn{3}{c}{2--5 targets} & frozen\\
+Radius & $1\%$ & $5\%$ & $10\%$ & $1\%$ & $5\%$ & $10\%$ & \%\\
+\midrule
+\SlowDownRows
+\bottomrule
+\end{tabular}
+\caption{RMSE of $L$ from speeds and turns, by the stopping radius in units of $L$ and the relative error of a measured speed. The first row is
+the present simulator. ``Frozen'' is the share of scenes in which the walker never moved, which are left out.}
+\label{tab:slowdown}
+\end{table}
+
+\subsection{How to lower the floor}
+\label{sec:lower}
+The floors follow from the model and the amount of data, so better networks cannot lower them. Three things can.
+\begin{enumerate}[nosep]
+\item \textbf{More turns} for $\kappa$ and $d_\tau$: longer tracks, or several cells that share the parameters. From $49$ to $399$ turns the floors fall
+from $\KappaFloorShort$ to $\KappaFloorLong$ and from $\DtauFloorShort$ to $\DtauFloorLong$. With $\MoreTurnsHundred$ turns they are
+$\KappaMoreTurnsHundred$ and $\DtauMoreTurnsHundred$, and with $\MoreTurnsTwoHundred$ turns $\KappaMoreTurnsTwoHundred$ and $\DtauMoreTurnsTwoHundred$.
+\item \textbf{A response that depends on the decay length} for $L$: a visible slow-down as above, or a turning bias that depends on the gradient's
+magnitude and not only on its direction. Several targets and pooled tracks already help through the turns (Section~\ref{sec:cells}).
+\item \textbf{A narrower prior.} The floors are averages over the prior, so a prior from biology lowers them directly.
+\end{enumerate}
 
 \section{Graph embedding}
 \label{sec:graph}
@@ -346,8 +425,10 @@ batch size ($512$) and schedule (warm-up, then cosine decay over $60$ epochs), a
 differ in the encoding ($57$ statistics, or the graph embedding of the raw positions, trained with random mirror images) and in size:
 $\ParametersSummary$ trainable parameters against $\ParametersGraph$, with $\MinutesSummary$ minutes of training on a CPU against
 $\MinutesGraph$. The output normalisation and the schedule of the graph network were chosen in short runs on validation loss, before the
-test scenes were used. The results come from \ComparisonSeeds{} and $\ComparisonScenes$ new scenes, the same for all rows of
-Table~\ref{tab:comparison}.
+test scenes were used. The results come from \ComparisonSeeds{} and $\ComparisonScenes$ test scenes, the same for all rows of
+Table~\ref{tab:comparison}. They are drawn exactly as the training walks, from the same priors, target counts and simulator, with
+another seed. No test walk occurs in the training set, and the distributions of the parameters and of all $57$ summaries are the same in
+both (Kolmogorov--Smirnov tests on each: smallest $p=0.09$).
 
 \begin{table}[h]
 \centering\small
@@ -386,8 +467,9 @@ which a single seed cannot show. In scenes with several targets it learns nothin
 $\LengthGraphLearned\%$, against $\LengthSummaryLearned\%$ for the summaries. For $\kappa$ the shares are $\KappaGraphLearned\%$ and $\KappaSummaryLearned\%$, and
 for $d_\tau$ they are $\DtauGraphLearned\%$ and $\DtauSummaryLearned\%$. Both networks are calibrated (Table~\ref{tab:comparison}), which the
 existing checkpoint is not: its $90\%$ intervals cover $\KappaOldCover$, $\DtauOldCover$ and $\LengthOldCover$ of the true values for $\kappa$, $d_\tau$
-and $L$. The existing checkpoint has the same inputs as the summary network, but a MAF, other simulations and a different training schedule,
-so the flow is not the only thing that differs. Among these three networks, the NSF on summaries is the one to use for $50$ samples.
+and $L$. The existing checkpoint has the same inputs as the summary network and, judging by its settings and stored input statistics, was trained
+on the same $200\,000$ walks. It has a MAF, another validation split and another training schedule, so the flow is not the only thing
+that differs. Among these three networks, the NSF on summaries is the one to use for $50$ samples.
 
 \paragraph{The one advantage does not count.} The graph embedding is about five times more precise in $s$ (Table~\ref{tab:comparison}), and
 its log probability on new scenes is higher by $\LogProbGain$. The precision of $s$ accounts for all of it: a factor of five is worth
@@ -462,8 +544,8 @@ all targets, so tracks of several NK cells can be pooled to learn them.
 \subsection{Exact floor}
 Given every turn, the likelihood is a product over NK cells, coupled through $L_1,\dots,L_n$. The joint prior of the lengths is sampled
 with a Sobol sequence. For each candidate, the evidence of each track, with $\kappa_i$ and $d_{\tau,i}$ integrated out on a grid, is exact, and
-the product over tracks weights the candidate (\path{information_limits.py}). With one target the weights are equal and the
-posterior of $L$ is the prior.
+the product over tracks weights the candidate (\path{information_limits.py}). As in Section~\ref{sec:limits}, it uses the turns alone. With one
+target the weights are equal and the posterior of $L$ is the prior.
 
 \subsection{Network}
 The nodes are cells, and the parameters are node \emph{outputs}, because they are what we want to know (\path{cell_graph.py}). An NK
@@ -480,10 +562,11 @@ puts no probability outside the prior.
 
 \subsection{Results}
 \ifdefined\CellRows
-Table~\ref{tab:cells} shows \CellSeeds{} training seeds on \CellTestScenes{} scenes. Over all scenes, $90\%$ intervals of the network cover
+Table~\ref{tab:cells} shows \CellSeeds{} training seeds on \CellTestScenes{} test scenes. These come from the generator of the training
+scenes, with another seed, so every number of NK cells and of targets is equally frequent. Over all scenes, $90\%$ intervals of the network cover
 $\KappaCellCover\%$ ($\kappa$), $\DtauCellCover\%$ ($d_\tau$) and $\LengthCellCover\%$ ($L$, several targets) of the true values; those of the
 exact posterior cover $\KappaCellFloorCover\%$, $\DtauCellFloorCover\%$ and $\LengthCellFloorCover\%$. With one target the error of $L$ is
-$\LengthOneTargetCell$, against $\LengthOneTargetPrior$ for guessing the prior mean: nothing can be learned, and the network does not
+$\LengthOneTargetCell$, against $\LengthOneTargetPrior$ for guessing the prior mean: the turns contain nothing about it, and the network does not
 pretend otherwise. The floor was computed with $8192$ candidates, of which the effective number is $\CellCandidates$ in the median scene
 and $\CellCandidatesLow$ in the lowest percentile.
 
@@ -514,6 +597,7 @@ Training is running. The results will appear here once \path{data/cell_graph.jso
 \begin{enumerate}[nosep]
 \item \textbf{Tracks.} The measured tracks are not compatible with the model (Section~\ref{sec:data}). Tracking errors, localisation noise
 and pauses come before any question about networks.
+\item \textbf{Speed.} The floors leave out what the speed reveals about $L$ (Section~\ref{sec:speed}). The size of the real slow-down is unknown.
 \item \textbf{Noise.} The simulated positions and times are exact. Real positions have localisation error, of the order of a
 $0.8\,\mu$m pixel, which is not small compared with the movement of a slow cell between frames. All limits and errors here are
 for noise-free walks. The speed in particular is no longer read off from the longest step.

@@ -3,6 +3,9 @@
     python train_cell_graph.py train
     python train_cell_graph.py evaluate        # writes data/cell_graph.json
 
+Test scenes come from the generator of the training scenes, with another seed, so they have the same
+distribution: the same priors, and every number of NK cells and targets equally often.
+
 The floor is the exact posterior given every turn of every NK cell in the scene
 (``information_limits.exact_cell_posterior``). The same network is also applied to the first NK cell
 alone, which shows what pooling several tracks adds.
@@ -20,6 +23,8 @@ import torch
 
 from cell_graph import OUTPUT_HIGH, OUTPUT_LOW, CellGraphNet, information_gain, summarise
 from cell_scene import (
+    ALL_NK_COUNTS,
+    ALL_TARGET_COUNTS,
     MAX_NK,
     draw_parameters,
     simulate_cell_dataset,
@@ -29,17 +34,15 @@ from information_limits import exact_cell_posterior
 from resumable import cached, configure_torch, fit, split, write_json
 
 TRAIN_SEED, TEST_SEED = 811, 5_000_811
-TEST_NK = (1, 2, 4, 6)
-TEST_TARGETS = (1, 2, 3, 5)
 NAMES = ("kappa", "d_tau", "target_L")
 
 
-def dataset(args, name: str, scenes: int, seed: int, **options) -> dict[str, np.ndarray]:
+def dataset(args, name: str, scenes: int, seed: int) -> dict[str, np.ndarray]:
     path = args.root / "cache" / f"{name}_{scenes}_{args.samples}.npz"
     return cached(
         path,
         lambda: simulate_cell_dataset(
-            scenes, seed, sequence_length=args.samples, workers=args.workers, **options
+            scenes, seed, sequence_length=args.samples, workers=args.workers
         ),
     )
 
@@ -159,11 +162,9 @@ def rmse(error: np.ndarray) -> float:
 
 def evaluate(args) -> None:
     configure_torch(args.threads)
-    per_cell = args.test_scenes // (len(TEST_NK) * len(TEST_TARGETS))
-    scenes = per_cell * len(TEST_NK) * len(TEST_TARGETS)
-    options = {"nk_counts": TEST_NK, "target_counts": TEST_TARGETS}
-    raw = dataset(args, "test", scenes, TEST_SEED, **options)
-    expected = draw_parameters(scenes, TEST_SEED, **options)
+    scenes = args.test_scenes
+    raw = dataset(args, "test", scenes, TEST_SEED)
+    expected = draw_parameters(scenes, TEST_SEED, ALL_NK_COUNTS, ALL_TARGET_COUNTS)
     if not np.array_equal(raw["lengths"], expected["lengths"]):
         raise RuntimeError("cached test scenes were made with different settings")
     floor = floor_data(args, raw)
@@ -219,27 +220,38 @@ def evaluate(args) -> None:
     report: dict = {
         "samples": args.samples,
         "test_scenes": scenes,
+        "train_seed": TRAIN_SEED,
+        "test_seed": TEST_SEED,
         "seeds": len(folders),
         "candidates_effective_median": float(np.median(floor["effective_candidates"])),
         "candidates_effective_1_percent": float(np.quantile(floor["effective_candidates"], 0.01)),
+        "all": {},
         "by_nk_count": {},
         "length_by_nk_and_target_count": {},
     }
+
+    def add(entry: dict, key: str, name: str, chosen: np.ndarray) -> None:
+        # A small test set may not contain every combination of counts.
+        if chosen.any():
+            entry[key] = block(name, chosen)
+
     for name in ("kappa", "d_tau"):
-        report.setdefault("all", {})[name] = block(name, np.ones(len(nk_scene), dtype=bool))
-        for count in TEST_NK:
-            entry = report["by_nk_count"].setdefault(str(count), {})
-            entry[name] = block(name, nk_count[nk_scene] == count)
+        add(report["all"], name, name, np.ones(len(nk_scene), dtype=bool))
     several = target_count[target_scene] >= 2
-    report["all"]["target_L_one_target"] = block("target_L", ~several)
-    report["all"]["target_L_several_targets"] = block("target_L", several)
-    for count in TEST_NK:
-        chosen = several & (nk_count[target_scene] == count)
-        report["by_nk_count"][str(count)]["target_L_several_targets"] = block("target_L", chosen)
-        for targets in TEST_TARGETS:
-            chosen = (nk_count[target_scene] == count) & (target_count[target_scene] == targets)
+    add(report["all"], "target_L_one_target", "target_L", ~several)
+    add(report["all"], "target_L_several_targets", "target_L", several)
+    for count in ALL_NK_COUNTS:
+        entry: dict = {}
+        for name in ("kappa", "d_tau"):
+            add(entry, name, name, nk_count[nk_scene] == count)
+        in_scene = nk_count[target_scene] == count
+        add(entry, "target_L_several_targets", "target_L", several & in_scene)
+        if entry:
+            report["by_nk_count"][str(count)] = entry
+        for targets in ALL_TARGET_COUNTS:
+            chosen = in_scene & (target_count[target_scene] == targets)
             key = f"{count} NK, {targets} targets"
-            report["length_by_nk_and_target_count"][key] = block("target_L", chosen)
+            add(report["length_by_nk_and_target_count"], key, "target_L", chosen)
     steps = np.linalg.norm(np.diff(raw["tracks"][nk_mask], axis=1), axis=-1).max(axis=1)
     error = np.abs(steps / raw["nk_theta"][nk_mask][:, 2] - 1)
     report["speed_from_longest_step"] = {
@@ -263,7 +275,7 @@ def main() -> None:
     parser.add_argument("--report", type=Path, default=Path("data/cell_graph.json"))
     parser.add_argument("--samples", type=int, default=50)
     parser.add_argument("--scenes", type=int, default=40_000)
-    parser.add_argument("--test-scenes", type=int, default=1600)
+    parser.add_argument("--test-scenes", type=int, default=3000)
     parser.add_argument("--candidates", type=int, default=8192)
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--learning-rate", type=float, default=1e-3)

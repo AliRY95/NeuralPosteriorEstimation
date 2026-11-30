@@ -3,8 +3,8 @@
 Both models see the same simulated walks (the simulator seeds each walk by its index, so the raw and
 summary encodings describe identical trajectories), the same density estimator, train/validation
 split, optimiser and step-size schedule, and are scored on the same test scenes. A third column
-gives the exact posterior when every turn is observed (``information_limits.py``), which no network
-can beat on average.
+gives the exact posterior of the turns (``information_limits.py``), which no network can beat on
+average for kappa and d_tau.
 
 In noise-free walks the speed can be read off almost exactly, and its precision dominates the
 training loss. ``--variant without_speed`` infers only kappa, d_tau and target_L, from the same

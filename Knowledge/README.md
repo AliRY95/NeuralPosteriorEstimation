@@ -30,3 +30,4 @@ Do not discard uncommitted work (`git reset`, `git checkout -- .`, `git clean`) 
 | 2026-11-29 | All notes rewritten: wrong Cramér–Rao conclusions removed, bugs and their reach recorded (08), exact limits (09), graph network (10) |
 | 2026-11-29 | Experimental files regenerated; tracks found incompatible with the model (08); cell graph built (10) |
 | 2026-11-29 | Seed 1 of the graph comparison evaluated (10); "close to the floor" claims replaced by the learned share (01, 09); variant without `s` added |
+| 2026-11-29 | User's scope recorded (01): simulated data only. Cell-graph test scenes now come from the training generator; wrong claim about the old checkpoint's simulations corrected |

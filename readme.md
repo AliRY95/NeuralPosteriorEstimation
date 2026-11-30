@@ -337,14 +337,23 @@ python information_limits.py          # about 10 minutes; writes data/informatio
 ```
 
 - The **exact floor**: the error of the exact posterior mean when every turn of the
-  walk is observed. The network inputs are a function of that path, so no network
-  can be more accurate on average. It is computed on a grid, without training.
+  walk is observed. It is computed on a grid, without training. It leaves out the speed
+  along the path. For `kappa` and `d_tau` that makes no difference (under 1%), so no
+  network can be more accurate on average.
 - A **Cramér-Rao bound** that is valid for posterior means under a uniform prior.
   It agrees with the floor within a few percent for `kappa` and `d_tau`.
 
-For a single target the turns carry no information about `target_L`, so its
-posterior should equal the prior. With three or more targets its Fisher information
-diverges, and only the exact floor is meaningful. See `manuscript/methodology.tex`.
+For `target_L` the floor is the one of the turns. A single target's turns carry no
+information about it, but the speed does, because walkers slow down near targets. The
+default slow-down is below 0.01% at one decay length, so in practice nothing shows. In
+noise-free simulations it does. `python information_limits.py speed` quantifies both, and
+what a stronger slow-down (`slow_down_radius`) would change. `speed_artifact.py` shows that a
+small network can exploit it on noise-free walks and gets nothing from noisy ones. Until
+noise is added to the walks, do not read a low error of `target_L` as knowledge about cells.
+
+With a single target the posterior of `target_L` given the turns should equal the prior.
+With three or more targets its Fisher information diverges, and only the exact floor is
+meaningful. See `manuscript/methodology.tex`.
 
 ## Graph embedding
 
@@ -358,6 +367,8 @@ compare them on the same scenes, together with the exact floor:
 
 Training saves its state after every epoch, so the script can be interrupted and
 started again at any time. Results are written to `data/gnn_comparison.json`.
+
+Test scenes are drawn exactly as the training walks, with another seed.
 
 Set `VARIANT=without_speed` to train the same two networks without inferring `s`, which
 can be read off a noise-free walk and dominates the training loss. Results go to
@@ -377,7 +388,8 @@ cells and pools the tracks of all NK cells to learn about each target:
 ./run_cell_graph.sh 1 2               # seeds; a few hours on a CPU
 ```
 
-Results, with the exact floor, are written to `data/cell_graph.json`.
+Results, with the exact floor, are written to `data/cell_graph.json`. The test scenes come
+from the generator of the training scenes, with another seed.
 
 ## Tests and evaluation
 

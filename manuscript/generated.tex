@@ -19,6 +19,13 @@
 \newcommand{\LengthFloorMultiLong}{16.4}
 \newcommand{\KappaKnownGainLong}{0.0}
 \newcommand{\DtauKnownGainLong}{0.3}
+\newcommand{\MoreTurnsHundred}{99}
+\newcommand{\LimitScenesExtra}{1000}
+\newcommand{\KappaMoreTurnsHundred}{0.294}
+\newcommand{\DtauMoreTurnsHundred}{0.0390}
+\newcommand{\MoreTurnsTwoHundred}{199}
+\newcommand{\KappaMoreTurnsTwoHundred}{0.218}
+\newcommand{\DtauMoreTurnsTwoHundred}{0.0300}
 \newcommand{\KappaLong}{0.201}
 \newcommand{\KappaLongExcess}{31}
 \newcommand{\KappaLongLearned}{98}
@@ -106,9 +113,27 @@
 \newcommand{\LengthRatioAllRange}{[1.017, 1.029]}
 \newcommand{\LengthRatioMulti}{1.029}
 \newcommand{\LengthRatioMultiRange}{[1.022, 1.037]}
+\newcommand{\LengthSpeedRoundingSingle}{2.5}
+\newcommand{\LengthSlowFiveSingle}{13.7}
+\newcommand{\LengthSpeedRoundingMulti}{2.0}
+\newcommand{\LengthSlowFiveMulti}{10.7}
+\newcommand{\SpeedScenes}{800}
+\newcommand{\ArtefactClean}{6.8}
+\newcommand{\ArtefactNoiseSmall}{18.7}
+\newcommand{\ArtefactNoiseMilli}{22.4}
+\newcommand{\ArtefactPrior}{23.1}
+\newcommand{\ArtefactTestWalks}{2000}
 \newcommand{\LimitsRows}{50 & $\kappa$ & 0.866 & 0.364 & $0.375 \pm 0.006$ & $0.382 \pm 0.003$ & 0.897 \\
 50 & $d_\tau$ & 0.0577 & 0.0444 & $0.0472 \pm 0.0006$ & $0.0465 \pm 0.0003$ & 0.902 \\
 50 & $L$ & 22.8 & ---$^{*}$ & $22.4 \pm 0.2$ & $21.3 \pm 0.1$ & 0.906 \\
+\midrule
+100 & $\kappa$ & 0.866 & 0.275 & $0.290 \pm 0.015$ & $0.295 \pm 0.009$ & 0.885 \\
+100 & $d_\tau$ & 0.0577 & 0.0365 & $0.0401 \pm 0.0020$ & $0.0387 \pm 0.0010$ & 0.895 \\
+100 & $L$ & 22.8 & ---$^{*}$ & $21.3 \pm 0.7$ & $20.0 \pm 0.4$ & 0.917 \\
+\midrule
+200 & $\kappa$ & 0.866 & 0.205 & $0.221 \pm 0.012$ & $0.217 \pm 0.006$ & 0.896 \\
+200 & $d_\tau$ & 0.0577 & 0.0282 & $0.0298 \pm 0.0017$ & $0.0301 \pm 0.0008$ & 0.894 \\
+200 & $L$ & 22.8 & ---$^{*}$ & $21.3 \pm 0.7$ & $18.7 \pm 0.4$ & 0.919 \\
 \midrule
 400 & $\kappa$ & 0.866 & 0.150 & $0.151 \pm 0.003$ & $0.155 \pm 0.001$ & 0.897 \\
 400 & $d_\tau$ & 0.0577 & 0.0211 & $0.0220 \pm 0.0005$ & $0.0220 \pm 0.0002$ & 0.903 \\
@@ -120,6 +145,20 @@
 5 & 0.197 & 0.156 & 0.0239 & 0.0228 & 19.7 & 15.1 \\
 \midrule
 all & 0.201 & 0.154 & 0.0279 & 0.0220 & 20.9 & 17.7 \\}
+\newcommand{\SpeedRows}{turns only & $22.8 \pm 0.4$ & $21.6 \pm 0.4$ \\
+none & $0.2 \pm 0.0$ & $0.1 \pm 0.0$ \\
+$10^{-6}$ & $2.5 \pm 0.4$ & $2.0 \pm 0.5$ \\
+$10^{-5}$ & $7.9 \pm 0.4$ & $5.2 \pm 0.4$ \\
+$10^{-4}$ & $15.7 \pm 0.5$ & $12.3 \pm 0.4$ \\
+$10^{-3}$ & $20.8 \pm 0.4$ & $18.3 \pm 0.4$ \\
+1\% & $22.4 \pm 0.4$ & $21.2 \pm 0.4$ \\
+5\% & $22.7 \pm 0.4$ & $21.6 \pm 0.4$ \\
+10\% & $22.8 \pm 0.4$ & $21.6 \pm 0.4$ \\}
+\newcommand{\SlowDownRows}{$0.0001$ & 22.4 & 22.7 & 22.8 & 21.2 & 21.6 & 21.6 & 0.0 \\
+$0.01$ & 15.7 & 19.7 & 20.9 & 12.3 & 16.7 & 18.3 & 0.0 \\
+$0.03$ & 12.0 & 17.3 & 19.0 & 8.5 & 14.2 & 16.1 & 0.1 \\
+$0.1$ & 8.0 & 13.7 & 16.1 & 5.4 & 10.7 & 13.6 & 0.7 \\
+$0.3$ & 5.2 & 10.3 & 13.0 & 4.0 & 8.9 & 11.7 & 7.6 \\}
 \newcommand{\ComparisonRows}{\multicolumn{6}{l}{\emph{one target, 1000 scenes}} \\
 guess the prior mean & 0.845 & 0.0584 & 22.6 & 0.8547 & --- \\
 existing checkpoint (summaries, MAF) & 0.480 & 0.0517 & 22.6 & 0.0059 & 84 / 79 / 79 / 97 \\

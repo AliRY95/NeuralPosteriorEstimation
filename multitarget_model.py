@@ -265,11 +265,12 @@ def simulate_scene(
     turn_bias_mode: str,
     sequence_length: int = SEQUENCE_LENGTH,
     walk: int | None = None,
+    slow_down_radius: float | None = None,
 ):
     """Simulate scene number ``index``: return its full path and target positions.
 
     ``seed`` and ``index`` determine the targets and the walk. A ``walk`` number keeps the targets
-    but draws an independent walk among them.
+    but draws an independent walk among them. ``slow_down_radius`` overrides the simulator's.
     """
     rng = np.random.default_rng(np.random.SeedSequence([seed, index]))
     radial = radius * np.sqrt(rng.uniform(size=int(count)))
@@ -288,6 +289,8 @@ def simulate_scene(
         "s": float(params[3]),
         "theta_init": float(rng.uniform(0.0, 2.0 * np.pi)),
     }
+    if slow_down_radius is not None:
+        config["slow_down_radius"] = slow_down_radius
     theta = {"kappa": float(params[0]), "d_tau": float(params[1]), "target_L": float(params[2])}
     return simulate_codling_walk(theta, config, rng), targets
 

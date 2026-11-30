@@ -1,3 +1,6 @@
+import json
+import sys
+
 import numpy as np
 import pytest
 
@@ -87,3 +90,85 @@ def test_exact_posterior_is_calibrated_and_respects_the_bound():
 
 def test_longer_walks_lower_the_bound():
     assert limits.kappa_bound(400) < 0.5 * limits.kappa_bound(50)
+
+
+def _speeds(path):
+    position = np.column_stack((path.x, path.y))
+    distance, duration = np.linalg.norm(np.diff(position, axis=0), axis=1), np.diff(path.t)
+    moving = (distance > 0) & (duration > 0)
+    return position[:-1][moving], np.log(distance[moving] / duration[moving])
+
+
+@pytest.mark.parametrize("radius", [limits.SLOW_DOWN_RADIUS, 0.05])
+@pytest.mark.parametrize("count", [1, 3])
+def test_speed_factor_matches_the_simulator(count, radius):
+    params = np.array([2.0, 0.2, 25.0, 1.7])
+    path, targets = simulate_scene(params, count, 5, 2, slow_down_radius=radius, **limits.SCENE)
+    position, log_speed = _speeds(path)
+    factor = limits.log_speed_factor(position, targets, np.array([25.0]), radius)[:, 0]
+    np.testing.assert_allclose(log_speed, np.log(1.7) + factor, atol=1e-9)
+
+
+def test_noise_free_speeds_determine_the_length_of_one_target():
+    for index, length in enumerate((20.0, 40.0, 60.0, 75.0)):
+        params = np.array([2.0, 0.2, length, 1.5])
+        estimates = limits.length_estimates(params, 1, 5, index, limits.SLOW_DOWN_RADIUS)
+        assert estimates["speed 0"] == pytest.approx(length, abs=0.2)
+        assert estimates["both 0"] == pytest.approx(length, abs=0.2)
+        # The turns alone say nothing about one target, so the estimate is the prior mean.
+        assert estimates["turns"] == pytest.approx(40.5, abs=0.2)
+
+
+def test_realistic_noise_hides_the_slow_down_of_the_present_simulator():
+    for index in range(4):
+        params = np.array([2.0, 0.2, 60.0, 1.5])
+        estimates = limits.length_estimates(params, 1, 5, index, limits.SLOW_DOWN_RADIUS)
+        assert estimates["speed 0.1"] == pytest.approx(40.5, abs=2.0)
+
+
+def test_a_larger_slow_down_radius_makes_the_length_visible():
+    errors = {}
+    for radius in (limits.SLOW_DOWN_RADIUS, 0.3):
+        estimates = [
+            (limits.length_estimates(np.array([2.0, 0.2, v, 1.5]), 1, 5, i, radius), v)
+            for i, v in enumerate((15.0, 30.0, 50.0, 70.0))
+        ]
+        usable = [(e["speed 0.05"], v) for e, v in estimates if e is not None]
+        errors[radius] = np.sqrt(np.mean([(mean - v) ** 2 for mean, v in usable]))
+    assert errors[0.3] < 0.7 * errors[limits.SLOW_DOWN_RADIUS]
+
+
+def test_impossible_lengths_are_excluded_by_movement():
+    # A walker that moved at distance 5 from a target cannot have stopped there, so with a radius
+    # of one decay length L must be below 5.
+    position, targets = np.array([[5.0, 0.0]]), np.zeros((1, 2))
+    factor = limits.log_speed_factor(position, targets, np.array([2.0, 4.9, 5.1, 20.0]), 1.0)[0]
+    np.testing.assert_array_equal(np.isfinite(factor), [True, True, False, False])
+
+
+def test_frozen_walkers_give_no_estimate():
+    params = np.array([2.0, 0.2, 80.0, 1.0])
+    results = [limits.length_estimates(params, 5, 5, i, 0.9) for i in range(12)]
+    assert any(result is None for result in results)
+
+
+def test_speed_report_covers_every_radius_and_noise(tmp_path, monkeypatch):
+    output = tmp_path / "speed.json"
+    argv = ["x", "speed", "--scenes", "4", "--workers", "1", "--output", str(output)]
+    monkeypatch.setattr(sys, "argv", argv)
+    limits.main()
+    report = json.loads(output.read_text())
+    assert list(report["radii"]) == [f"{radius:g}" for radius in limits.SPEED_RADII]
+    for entry in report["radii"].values():
+        for group in ("1 target", "2-5 targets"):
+            keys = {"turns"} | {f"{k} {n:g}" for k in ("speed", "both") for n in report["noise"]}
+            assert set(entry[group]["rmse"]) == keys
+
+
+def test_append_keeps_the_other_walk_lengths(tmp_path, monkeypatch):
+    output = tmp_path / "limits.json"
+    for steps, extra in (("100", []), ("50", ["--append"])):
+        argv = ["x", "--steps", steps, "--scenes", "2", "--workers", "1", "--output", str(output)]
+        monkeypatch.setattr(sys, "argv", argv + extra)
+        limits.main()
+    assert list(json.loads(output.read_text())["steps"]) == ["50", "100"]

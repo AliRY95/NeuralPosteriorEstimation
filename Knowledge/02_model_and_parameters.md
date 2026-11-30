@@ -31,9 +31,9 @@ Let `h` be the heading and `x` the position. At each step:
    new heading `h <- h + Delta`. Config `turn_bias_mode = "wrapped"` uses the shortest signed difference.
    The default `"legacy"` uses the raw difference.
 4. Adaptive speed: `v(x) = s * f(x)`, with `f = exp(-|grad C| / G)` when `|grad C| <= G`, and `f = 0`
-   otherwise. Here `G = max_i Q_i / (2 pi) * sqrt(p) * K1(1e-4)`.
-   For one target the ratio is `K1(sqrt(p) r) / K1(1e-4)`, about `1e-4 * K1(sqrt(p) r)`: the slow-down is 0.006 % at
-   `r = L`, 0.1 % at `0.1 L` and 1 % at `0.01 L`. The linear field has no target, so the speed is constant there.
+   otherwise. Here `G = max_i Q_i / (2 pi) * sqrt(p) * K1(c)`, where `c = config["slow_down_radius"]` (default `1e-4`) is the distance, in
+   units of the decay length, at which the walker stops. With the default the slow-down is 0.006 % at `r = L`, 0.1 % at `0.1 L` and 1 % at `0.01 L`:
+   effectively constant speed, except in noise-free data, which resolve it (`09`). The linear field has no target, so the speed is constant there.
 5. Move: `x <- x + v(x) * dt * (cos h, sin h)`, and time advances by `dt`. The walk stops when `t >= T_max`.
 
 Where the gradient underflows to zero in floating point (`sqrt(p) r` above about 700, which `direct` mode reaches), the direction is
