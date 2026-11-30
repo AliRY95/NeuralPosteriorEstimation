@@ -491,9 +491,9 @@ The comparison is running. Its results will appear here once \path{data/gnn_comp
 \label{sec:noise}
 The experiment is repeated on walks with Gaussian position noise of $1\%$ of the distance covered in a time unit, $0.01\,s$ per recorded
 coordinate, added to training and test walks with the same draws at every noise level (Section~\ref{sec:speed}). The walks under the noise are
-the same as above. The exact floor still uses the noise-free turns, so it can only be more generous here: it is lower than any
-floor for noisy data. The networks are trained from scratch with the same protocol. As a check, the networks of the previous subsection,
-trained without noise, are also scored on the noisy walks.
+the same as above. The exact floor still uses the noise-free turns. It is a lower bound that noisy walks cannot reach, so an excess above it
+includes the cost of the noise. The networks are trained from scratch with the same protocol. As a check, the networks of the previous
+subsection, trained without noise, are also scored on the noisy walks.
 \ifdefined\NoiseComparisonRows
 \begin{table}[h]
 \centering\small
@@ -523,7 +523,20 @@ Targets & $\kappa$ & $d_\tau$ & $L$ & $s$\\
 \label{tab:noiseratio}
 \end{table}
 
-% @@NOISE_RESULTS@@
+\paragraph{Result.} With noise the graph embedding is as accurate as the summaries for $\kappa$ and $d_\tau$: its errors are $\NoiseKappaRatioAll$ and
+$\NoiseDtauRatioAll$ times theirs over all scenes, with intervals \NoiseKappaRatioAllRange{} and \NoiseDtauRatioAllRange{} that include one. For $L$ it is
+$\NoiseLengthRatioMulti$ times worse in scenes with several targets, and it still learns nothing: its learned share is $\NoiseLengthGraphLearned\%$
+against $\NoiseLengthSummaryLearned\%$ for the summaries. Its advantage in $s$ shrinks to a factor of about $1.4$ (RMSE $\NoiseSpeedGraph$
+against $\NoiseSpeedSummary$). Both are calibrated (Table~\ref{tab:noise}). The noise leaves the summaries almost unchanged: $\kappa$ goes from $\KappaSummary$ to
+$\NoiseKappaSummary$, $d_\tau$ from $\DtauSummary$ to $\NoiseDtauSummary$ and $L$ from $\LengthSummary$ to $\NoiseLengthSummary$.
+
+\paragraph{Networks trained without noise.} On noisy walks they must be retrained. Their intervals for $s$ are far too narrow: they contain the truth
+in almost no scene (Table~\ref{tab:noise}, rows ``trained without noise''). Without retraining the error of the graph embedding in $\kappa$
+is also clearly larger than the $\NoiseKappaGraph$ after it.
+
+\paragraph{Reading.} The disadvantage of the graph embedding in $\kappa$ and $d_\tau$ disappears when the precision of $s$ is no longer extreme. That fits
+the explanation that $s$ dominates the loss, but does not prove it, and $L$ does not improve with it. The variant of Section~\ref{sec:nospeed} tests that.
+The graph embedding and the summaries agree on $\kappa$ and $d_\tau$ for one training seed each, so the spread between training runs is still unknown.
 \else
 This run has not finished. Its results will appear here once \path{data/gnn_comparison_noise0.01.json} exists.
 \fi

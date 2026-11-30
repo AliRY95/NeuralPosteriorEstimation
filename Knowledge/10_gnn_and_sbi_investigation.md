@@ -101,6 +101,22 @@ the same and the noise is the same up to its size. Default `--noise 0.01` in `tr
   intervals contain the truth in 0 % of cases, the log probability falls from 4.0 to −41. The summary network: 0.447 to 0.462, `s` coverage 4 %, −18.
 - Noise-free and noisy networks, caches and reports are kept in separate folders (`artifacts/gnn_comparison/noise_0.01/`, `data/*_noise0.01*.json`).
 
+### Result: graph embedding against summaries, 1 % noise (one seed, 5000 test scenes)
+
+| | kappa | d_tau | target_L, 2–5 targets | s |
+|---|---|---|---|---|
+| summaries, NSF: RMSE | 0.451 | 0.0505 | 22.1 | 0.0045 |
+| graph, NSF: RMSE | 0.449 | 0.0506 | 22.8 | 0.0033 |
+| exact floor (noise-free turns) | 0.377 | 0.0473 | 21.1 | — |
+| summaries: learned share | 90 % | 73 % | 39 % | |
+| graph: learned share | 90 % | 72 % | −3 % | |
+| graph / summaries, 95 % interval | 0.997 [0.988, 1.005] | 1.001 [0.995, 1.007] | 1.031 [1.023, 1.039] | 0.728 |
+
+- **The graph embedding now equals the summaries for `kappa` and `d_tau`** (noise-free it was 2.5 % and 1.5 % worse) and still learns nothing about `target_L`. This fits
+  the idea that the extreme precision of `s` held it back, and does not prove it. Both networks are calibrated.
+- Networks trained without noise and tested with it: `s` intervals contain the truth in 0 % (graph) and 3 % (summaries) of scenes, `kappa` error 0.539 (graph), 0.458 (summaries).
+- One seed. Files: `data/gnn_comparison_noise0.01.json`, figures in `plot/inferred_vs_true/` (git-ignored).
+
 ### Runs in progress (2026-11-29 evening)
 
 `noise-queue` (a systemd user service): noise 1 %, comparison with speed (seed 1), cell graph (seeds 1, 2), comparison without speed (seed 1), comparison with

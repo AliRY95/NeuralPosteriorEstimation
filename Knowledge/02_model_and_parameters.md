@@ -39,6 +39,8 @@ Let `h` be the heading and `x` the position. At each step:
 Where the gradient underflows to zero in floating point (`sqrt(p) r` above about 700, which `direct` mode reaches), the direction is
 computed from scaled Bessel functions.
 
+**The size of the gradient does not enter the turning, only its direction.** A cell is attracted the same way at any distance (`08`, open question).
+
 Two consequences:
 
 - For one target the direction does not depend on the decay length, so turns carry no information about `target_L`. For several

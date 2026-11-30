@@ -57,6 +57,42 @@ returns to measured tracks.
 7. **Defaults differ.** `simulate_codling_walk` defaults to `lambda_ = 0.5`, `legacy` turning and the `legacy` length parameter. The trained
    models use 1.0, `wrapped` and `physical_length`. Set them explicitly.
 
+## What the raw images suggest about cell types (2026-11-29, a guess)
+
+Viewing composites of the raw ND2 frames: the large GFP cells (about 15–20 µm) hardly move for hours, some turn Cy5-positive over time, and small
+Cy3 cells (about 7 µm) move among them and gather next to them late in the recording. That would make **Cy3 the NK cells, GFP the targets and Cy5
+a death marker**. Nobody has confirmed it: ask for the staining protocol. The mobility labels (half of all tracks are NK) would then mix cell types,
+so statements about "NK tracks" in this note, including "none of 326 looks like the model", are about a mixture and need redoing.
+
+Do NK cells stop after touching a target? **These data cannot show it** (checked 2026-11-29):
+- 131 of the close pairs of tracks in different channels are the same cell seen twice (median distance below 2 µm, steps correlated at 0.70), and
+  green cells bleed into Cy3. Pairs more than 8 µm apart are uncorrelated.
+- "Approach" events found by the tracker were artefacts when viewed: a stationary green cell, and a faint Cy3 track that jumps onto it.
+- With jumps excluded: 42 real events against 55 in a mirrored null, change of speed −0.14 ± 0.19 against −0.02 ± 0.08: nothing.
+- Re-detected small Cy3 cells (bleed-through removed): 81 tracks, 47 % of steps within localisation noise, speed near green cells the same as in the null.
+  Removing bleed-through also removes the cells that touch a target.
+Needed: the staining protocol, tracking with segmentation that separates touching cells, and more frames per minute than one per 180 s.
+
+## The simulated cells are attracted at any distance (open, found 2026-11-29)
+
+The turning rule uses the **direction** of the gradient and not its size. With the same random numbers, a walker 50 units from a target moves the
+same way (to within 0.01) whether the gradient is 5e-26 (`L = 1`) or 2.5e-5 (`L = 80`). Real cells stop sensing where the gradient is too weak.
+
+| | share of the 60,000 training scenes |
+|---|---|
+| start farther than 3 decay lengths from every target | 15 % (one target: 22 %, five: 11 %) |
+| the same for `L` < 5 / 5–20 / > 20 | 96 % / 52 % / at most 2 % |
+| cell never closer than 3 decay lengths during the walk | 6 % |
+| mean response below 10 % if sensing faded, half at 1 / 2 / 3 decay lengths | 11 % / 7 % / 5 % |
+
+- Network errors do not depend on the distance (kappa 0.44, d_tau 0.050 for near and far scenes), because the simulator attracts all cells alike. If
+  sensing faded, far scenes would hold no information about `d_tau` (floor 0.059 for starts beyond 3 L, prior SD 0.0577).
+- This rule is also why one target's turns say nothing about `L` (`09`). With a response `w = g / (g + g_half)` (half at 1–3 L) the floor of `L` with one target
+  falls from 22.8 to 19–20, the floor of `d_tau` rises from 0.0466 to 0.051–0.055, and `kappa` is unchanged.
+- Options: (a) a response that fades with the gradient (simulator change, everything retrained), (b) keep only scenes whose start is within a few
+  decay lengths of a target, (c) leave it. The user has not decided. The fix of the underflow bug above keeps the attraction alive at extreme distances, so
+  it goes the wrong way physically; it matters only for `direct` mode.
+
 ## Traps
 
 - **Suspending the laptop kills GPU runs** (Xid 31 on wake, then CUDA is unavailable). `sudo rmmod nvidia_uvm && sudo modprobe nvidia_uvm`

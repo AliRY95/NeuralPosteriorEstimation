@@ -380,8 +380,9 @@ Walks are recorded with Gaussian position noise, 1% of the distance covered per 
 (`--noise`, or `NOISE` for the scripts). `NOISE=0` gives noise-free walks, whose positions
 reveal `target_L` through tiny speed differences (`speed_artifact.py`).
 
-Without noise and with one seed, the graph embedding is not better than the summaries for
-`kappa`, `d_tau` or `target_L`. See `manuscript/methodology.tex`.
+With 1% noise and one seed, the graph embedding equals the summaries for `kappa` and
+`d_tau` and is worse for `target_L`, about which it learns nothing. See
+`manuscript/methodology.tex`.
 
 ### Inferred against true
 
