@@ -363,9 +363,15 @@ def main() -> None:
             tables[f"{prefix}RatioRows"] = ratio_table(block)
             if prefix:
                 values |= comparison_macros(block, prefix)
-    if cells:
-        tables["CellRows"] = cell_table(cells)
-        values |= cell_macros(cells)
+    noisy_cells = load(f"cell_graph_noise{NOISE:g}")
+    for prefix, block in (("", cells), ("Noise", noisy_cells)):
+        if block:
+            tables[f"{prefix}CellRows"] = cell_table(block)
+            values |= {f"{prefix}{key}": value for key, value in cell_macros(block).items()}
+    if noisy_cells and "trained_without_noise" in noisy_cells:
+        transfer = noisy_cells["trained_without_noise"]
+        values["NoiseKappaCellUntrained"] = number("kappa", transfer["kappa"]["rmse"])
+        values["NoiseKappaCellUntrainedCover"] = f"{100 * transfer['kappa']['coverage']:.0f}"
     lines = ["% Written by make_tables.py. Do not edit."]
     for name, value in (values | tables).items():
         lines.append(rf"\newcommand{{\{name}}}{{{value}}}")
@@ -376,6 +382,7 @@ def main() -> None:
         "GNN with noise": comparisons["Noise"],
         "GNN with noise, without speed": comparisons["NoiseNoSpeed"],
         "cell graph": cells,
+        "cell graph with noise": noisy_cells,
     }
     missing = [name for name, block in blocks.items() if not block]
     print("wrote manuscript/generated.tex" + (f"; still missing: {missing}" if missing else ""))

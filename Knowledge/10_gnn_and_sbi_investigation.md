@@ -117,6 +117,19 @@ the same and the noise is the same up to its size. Default `--noise 0.01` in `tr
 - Networks trained without noise and tested with it: `s` intervals contain the truth in 0 % (graph) and 3 % (summaries) of scenes, `kappa` error 0.539 (graph), 0.458 (summaries).
 - One seed. Files: `data/gnn_comparison_noise0.01.json`, figures in `plot/inferred_vs_true/` (git-ignored).
 
+### Result: cell graph, 1 % noise (two seeds, 3000 test scenes)
+
+| | kappa | d_tau | target_L, 2–5 targets |
+|---|---|---|---|
+| network: RMSE (noise-free in brackets) | 0.440 (0.436) | 0.0495 (0.0493) | 21.2 (21.2) |
+| exact floor (noise-free turns) | 0.379 | 0.0466 | 20.0 |
+| learned share | 92 % | 76 % | 60 % |
+| coverage | 89 % | 90 % | 90 % |
+
+- 1 % noise costs about 1 %, and the two seeds agree to 0.4 %. A likely reason for the robustness is that the cell graph does not infer `s` (not tested).
+  Networks trained without noise: `kappa` 0.473 and coverage 85 % on noisy tracks, the other parameters nearly unchanged. Six NK cells: `L` 19.6, as noise-free.
+- The longest step now measures the speed only to 2.7 % (median relative error), so the speed would have to become an output if it matters.
+
 ### Runs in progress (2026-11-29 evening)
 
 `noise-queue` (a systemd user service): noise 1 %, comparison with speed (seed 1), cell graph (seeds 1, 2), comparison without speed (seed 1), comparison with

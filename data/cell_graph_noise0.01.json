@@ -1,0 +1,749 @@
+{
+  "noise": 0.01,
+  "samples": 50,
+  "test_scenes": 3000,
+  "train_seed": 811,
+  "test_seed": 5000811,
+  "seeds": 2,
+  "candidates_effective_median": 4189.06965256278,
+  "candidates_effective_1_percent": 113.43652041995355,
+  "all": {
+    "kappa": {
+      "cells": 10500,
+      "prior_mean_guess": 0.8679095317215293,
+      "network": 0.4401785379962114,
+      "network_per_seed": [
+        0.4403922508980638,
+        0.4399647212833106
+      ],
+      "network_coverage": 0.8883809523809524,
+      "floor": 0.37916606046446727,
+      "floor_coverage": 0.8947619047619048
+    },
+    "d_tau": {
+      "cells": 10500,
+      "prior_mean_guess": 0.057760557608786116,
+      "network": 0.04946772518995567,
+      "network_per_seed": [
+        0.049494704574036506,
+        0.0494407310834579
+      ],
+      "network_coverage": 0.8972857142857142,
+      "floor": 0.04658777587271875,
+      "floor_coverage": 0.8990476190476191
+    },
+    "target_L_one_target": {
+      "cells": 600,
+      "prior_mean_guess": 22.405176241968793,
+      "network": 22.41296708801992,
+      "network_per_seed": [
+        22.40782168850038,
+        22.418111306568623
+      ],
+      "network_coverage": 0.9116666666666666,
+      "floor": 22.405176241968793,
+      "floor_coverage": 0.9216666666666666,
+      "network_one_nk_cell": 22.46961849410979,
+      "floor_one_nk_cell": 22.405176241968793
+    },
+    "target_L_several_targets": {
+      "cells": 8400,
+      "prior_mean_guess": 22.83006713907833,
+      "network": 21.193530602531396,
+      "network_per_seed": [
+        21.23802328582684,
+        21.148944316715824
+      ],
+      "network_coverage": 0.9004761904761904,
+      "floor": 20.00352477048498,
+      "floor_coverage": 0.9030952380952381,
+      "network_one_nk_cell": 22.31555956393409,
+      "floor_one_nk_cell": 21.916384625518518
+    }
+  },
+  "by_nk_count": {
+    "1": {
+      "kappa": {
+        "cells": 500,
+        "prior_mean_guess": 0.8938651392166664,
+        "network": 0.4247617666364279,
+        "network_per_seed": [
+          0.4269494069369936,
+          0.42256280090460857
+        ],
+        "network_coverage": 0.905,
+        "floor": 0.3558516955928052,
+        "floor_coverage": 0.9
+      },
+      "d_tau": {
+        "cells": 500,
+        "prior_mean_guess": 0.0594362063636615,
+        "network": 0.05065965917739398,
+        "network_per_seed": [
+          0.050421586021006916,
+          0.05089661873902465
+        ],
+        "network_coverage": 0.862,
+        "floor": 0.047401603675373424,
+        "floor_coverage": 0.876
+      },
+      "target_L_several_targets": {
+        "cells": 1400,
+        "prior_mean_guess": 22.51950933536418,
+        "network": 22.136190326471375,
+        "network_per_seed": [
+          22.163339016976177,
+          22.109008298838532
+        ],
+        "network_coverage": 0.9175,
+        "floor": 21.71096629689237,
+        "floor_coverage": 0.9157142857142857,
+        "network_one_nk_cell": 22.136190326471375,
+        "floor_one_nk_cell": 21.71096629689237
+      }
+    },
+    "2": {
+      "kappa": {
+        "cells": 1000,
+        "prior_mean_guess": 0.8635706496258209,
+        "network": 0.4334427789253572,
+        "network_per_seed": [
+          0.43122547379993503,
+          0.4356487988633662
+        ],
+        "network_coverage": 0.8905,
+        "floor": 0.386461228515057,
+        "floor_coverage": 0.887
+      },
+      "d_tau": {
+        "cells": 1000,
+        "prior_mean_guess": 0.05683116365311335,
+        "network": 0.04876082927985531,
+        "network_per_seed": [
+          0.048782147849303056,
+          0.04873950138570488
+        ],
+        "network_coverage": 0.9015,
+        "floor": 0.04614668205922318,
+        "floor_coverage": 0.903
+      },
+      "target_L_several_targets": {
+        "cells": 1400,
+        "prior_mean_guess": 23.116464021905017,
+        "network": 21.854163489366957,
+        "network_per_seed": [
+          21.865364731925244,
+          21.842956502722775
+        ],
+        "network_coverage": 0.8939285714285714,
+        "floor": 21.042105708550753,
+        "floor_coverage": 0.8928571428571429,
+        "network_one_nk_cell": 22.412610600788604,
+        "floor_one_nk_cell": 21.982983168280533
+      }
+    },
+    "3": {
+      "kappa": {
+        "cells": 1500,
+        "prior_mean_guess": 0.8781444800761664,
+        "network": 0.450354514924672,
+        "network_per_seed": [
+          0.4503460876568741,
+          0.45036294203477745
+        ],
+        "network_coverage": 0.8746666666666667,
+        "floor": 0.3840561426274585,
+        "floor_coverage": 0.8933333333333333
+      },
+      "d_tau": {
+        "cells": 1500,
+        "prior_mean_guess": 0.05713189090871339,
+        "network": 0.04885641610223709,
+        "network_per_seed": [
+          0.04890863101828989,
+          0.048804145322161256
+        ],
+        "network_coverage": 0.9003333333333333,
+        "floor": 0.04575920882919368,
+        "floor_coverage": 0.9006666666666666
+      },
+      "target_L_several_targets": {
+        "cells": 1400,
+        "prior_mean_guess": 23.04620555517678,
+        "network": 21.668765353887675,
+        "network_per_seed": [
+          21.69656592226135,
+          21.64092907212288
+        ],
+        "network_coverage": 0.89,
+        "floor": 20.7316190717614,
+        "floor_coverage": 0.895,
+        "network_one_nk_cell": 22.750730240047833,
+        "floor_one_nk_cell": 22.38649051156054
+      }
+    },
+    "4": {
+      "kappa": {
+        "cells": 2000,
+        "prior_mean_guess": 0.8658570489471001,
+        "network": 0.44010591223169154,
+        "network_per_seed": [
+          0.44070720300592303,
+          0.43950379882462326
+        ],
+        "network_coverage": 0.884,
+        "floor": 0.3758651630912366,
+        "floor_coverage": 0.901
+      },
+      "d_tau": {
+        "cells": 2000,
+        "prior_mean_guess": 0.05855555523753609,
+        "network": 0.04969369079644417,
+        "network_per_seed": [
+          0.049626546806264764,
+          0.049760744186866955
+        ],
+        "network_coverage": 0.89275,
+        "floor": 0.04712257465018278,
+        "floor_coverage": 0.892
+      },
+      "target_L_several_targets": {
+        "cells": 1400,
+        "prior_mean_guess": 22.65017279179645,
+        "network": 20.82094480271478,
+        "network_per_seed": [
+          20.87943478609536,
+          20.762290046345615
+        ],
+        "network_coverage": 0.9010714285714285,
+        "floor": 19.390159225505805,
+        "floor_coverage": 0.9078571428571428,
+        "network_one_nk_cell": 22.149932750417967,
+        "floor_one_nk_cell": 21.810096488511242
+      }
+    },
+    "5": {
+      "kappa": {
+        "cells": 2500,
+        "prior_mean_guess": 0.8693048636687596,
+        "network": 0.4450644433054374,
+        "network_per_seed": [
+          0.4453680146901989,
+          0.4447606647180801
+        ],
+        "network_coverage": 0.8856,
+        "floor": 0.381033620468738,
+        "floor_coverage": 0.8936
+      },
+      "d_tau": {
+        "cells": 2500,
+        "prior_mean_guess": 0.057814126650679275,
+        "network": 0.049068406187926496,
+        "network_per_seed": [
+          0.04913460782629076,
+          0.04900211511152649
+        ],
+        "network_coverage": 0.9016,
+        "floor": 0.04636500048714951,
+        "floor_coverage": 0.9016
+      },
+      "target_L_several_targets": {
+        "cells": 1400,
+        "prior_mean_guess": 22.922315511173903,
+        "network": 20.979629671209448,
+        "network_per_seed": [
+          21.02112284064801,
+          20.93805427446806
+        ],
+        "network_coverage": 0.8925,
+        "floor": 19.16517094659211,
+        "floor_coverage": 0.9042857142857142,
+        "network_one_nk_cell": 22.40434089732109,
+        "floor_one_nk_cell": 22.05434182576468
+      }
+    },
+    "6": {
+      "kappa": {
+        "cells": 3000,
+        "prior_mean_guess": 0.8599807177021048,
+        "network": 0.43571588434490827,
+        "network_per_seed": [
+          0.4361891637440303,
+          0.43524209030517086
+        ],
+        "network_coverage": 0.897,
+        "floor": 0.37864693163385266,
+        "floor_coverage": 0.894
+      },
+      "d_tau": {
+        "cells": 3000,
+        "prior_mean_guess": 0.057518345036713235,
+        "network": 0.04998215064848726,
+        "network_per_seed": [
+          0.050073481965197286,
+          0.04989065213822339
+        ],
+        "network_coverage": 0.8996666666666666,
+        "floor": 0.04683386136016085,
+        "floor_coverage": 0.9033333333333333
+      },
+      "target_L_several_targets": {
+        "cells": 1400,
+        "prior_mean_guess": 22.71964166715358,
+        "network": 19.60069021315918,
+        "network_per_seed": [
+          19.70874557162238,
+          19.49203585204797
+        ],
+        "network_coverage": 0.9078571428571428,
+        "floor": 17.70953606751539,
+        "floor_coverage": 0.9028571428571428,
+        "network_one_nk_cell": 22.031781985344622,
+        "floor_one_nk_cell": 21.543458964851762
+      }
+    }
+  },
+  "length_by_nk_and_target_count": {
+    "1 NK, 1 targets": {
+      "cells": 100,
+      "prior_mean_guess": 23.04159296901341,
+      "network": 23.132327412526312,
+      "network_per_seed": [
+        23.12292824629806,
+        23.14172276122035
+      ],
+      "network_coverage": 0.895,
+      "floor": 23.04159296901341,
+      "floor_coverage": 0.89,
+      "network_one_nk_cell": 23.132327412526312,
+      "floor_one_nk_cell": 23.04159296901341
+    },
+    "1 NK, 2 targets": {
+      "cells": 200,
+      "prior_mean_guess": 23.681961208121965,
+      "network": 22.57110594241055,
+      "network_per_seed": [
+        22.557834407162485,
+        22.584369678741933
+      ],
+      "network_coverage": 0.905,
+      "floor": 22.14954877392469,
+      "floor_coverage": 0.89,
+      "network_one_nk_cell": 22.57110594241055,
+      "floor_one_nk_cell": 22.14954877392469
+    },
+    "1 NK, 3 targets": {
+      "cells": 300,
+      "prior_mean_guess": 23.016165581888544,
+      "network": 21.983662275034785,
+      "network_per_seed": [
+        21.94361040861702,
+        22.023641303844602
+      ],
+      "network_coverage": 0.8833333333333333,
+      "floor": 21.432653576894747,
+      "floor_coverage": 0.8866666666666667,
+      "network_one_nk_cell": 21.983662275034785,
+      "floor_one_nk_cell": 21.432653576894747
+    },
+    "1 NK, 4 targets": {
+      "cells": 400,
+      "prior_mean_guess": 22.316806501300473,
+      "network": 22.391490636085898,
+      "network_per_seed": [
+        22.39208292921625,
+        22.390898327287967
+      ],
+      "network_coverage": 0.92375,
+      "floor": 22.001785155980183,
+      "floor_coverage": 0.9225,
+      "network_one_nk_cell": 22.391490636085898,
+      "floor_one_nk_cell": 22.001785155980183
+    },
+    "1 NK, 5 targets": {
+      "cells": 500,
+      "prior_mean_guess": 21.89399274964297,
+      "network": 21.844375160473753,
+      "network_per_seed": [
+        21.95035734618845,
+        21.73787626880041
+      ],
+      "network_coverage": 0.938,
+      "floor": 21.464061431187872,
+      "floor_coverage": 0.938,
+      "network_one_nk_cell": 21.844375160473753,
+      "floor_one_nk_cell": 21.464061431187872
+    },
+    "2 NK, 1 targets": {
+      "cells": 100,
+      "prior_mean_guess": 23.700990871246212,
+      "network": 23.663944357055676,
+      "network_per_seed": [
+        23.575798434176626,
+        23.751763161052473
+      ],
+      "network_coverage": 0.905,
+      "floor": 23.700990871246212,
+      "floor_coverage": 0.91,
+      "network_one_nk_cell": 23.78391656517151,
+      "floor_one_nk_cell": 23.700990871246216
+    },
+    "2 NK, 2 targets": {
+      "cells": 200,
+      "prior_mean_guess": 24.304924488196754,
+      "network": 22.356921094077578,
+      "network_per_seed": [
+        22.337051565443726,
+        22.376772979505553
+      ],
+      "network_coverage": 0.8925,
+      "floor": 20.907881166560113,
+      "floor_coverage": 0.89,
+      "network_one_nk_cell": 22.950999357091384,
+      "floor_one_nk_cell": 22.149083901817008
+    },
+    "2 NK, 3 targets": {
+      "cells": 300,
+      "prior_mean_guess": 23.033466950360513,
+      "network": 21.532597695751633,
+      "network_per_seed": [
+        21.50132917614405,
+        21.563820874633365
+      ],
+      "network_coverage": 0.8716666666666667,
+      "floor": 20.58041549407944,
+      "floor_coverage": 0.8833333333333333,
+      "network_one_nk_cell": 22.13390177710256,
+      "floor_one_nk_cell": 21.565067210877338
+    },
+    "2 NK, 4 targets": {
+      "cells": 400,
+      "prior_mean_guess": 22.911096115693343,
+      "network": 21.517176910852378,
+      "network_per_seed": [
+        21.590661991681266,
+        21.443440003572352
+      ],
+      "network_coverage": 0.90125,
+      "floor": 20.92090098680485,
+      "floor_coverage": 0.8875,
+      "network_one_nk_cell": 22.402813339617655,
+      "floor_one_nk_cell": 22.073086729311672
+    },
+    "2 NK, 5 targets": {
+      "cells": 500,
+      "prior_mean_guess": 22.840485613753103,
+      "network": 22.108300361778852,
+      "network_per_seed": [
+        22.108290267627073,
+        22.10831045592602
+      ],
+      "network_coverage": 0.902,
+      "floor": 21.462092578413397,
+      "floor_coverage": 0.904,
+      "network_one_nk_cell": 22.368647015246367,
+      "floor_one_nk_cell": 22.09215629054522
+    },
+    "3 NK, 1 targets": {
+      "cells": 100,
+      "prior_mean_guess": 23.489272073627482,
+      "network": 23.46712734484829,
+      "network_per_seed": [
+        23.474356951410865,
+        23.459895510347042
+      ],
+      "network_coverage": 0.91,
+      "floor": 23.489272073627482,
+      "floor_coverage": 0.93,
+      "network_one_nk_cell": 23.503323507372478,
+      "floor_one_nk_cell": 23.489272073627482
+    },
+    "3 NK, 2 targets": {
+      "cells": 200,
+      "prior_mean_guess": 23.554459441020835,
+      "network": 21.509751716066145,
+      "network_per_seed": [
+        21.45655543358208,
+        21.562816761713673
+      ],
+      "network_coverage": 0.89,
+      "floor": 20.375662216184455,
+      "floor_coverage": 0.87,
+      "network_one_nk_cell": 23.225426472589266,
+      "floor_one_nk_cell": 22.565647140593228
+    },
+    "3 NK, 3 targets": {
+      "cells": 300,
+      "prior_mean_guess": 23.661704871054898,
+      "network": 21.257898962595778,
+      "network_per_seed": [
+        21.29664384049329,
+        21.219083338802374
+      ],
+      "network_coverage": 0.8783333333333333,
+      "floor": 20.29182860948175,
+      "floor_coverage": 0.8866666666666667,
+      "network_one_nk_cell": 23.06074317611784,
+      "floor_one_nk_cell": 22.717861248353312
+    },
+    "3 NK, 4 targets": {
+      "cells": 400,
+      "prior_mean_guess": 22.906896688012218,
+      "network": 21.812947068643634,
+      "network_per_seed": [
+        21.892367833995245,
+        21.73323607426994
+      ],
+      "network_coverage": 0.9,
+      "floor": 21.25161777379639,
+      "floor_coverage": 0.9075,
+      "network_one_nk_cell": 22.4339314478039,
+      "floor_one_nk_cell": 22.278599835513514
+    },
+    "3 NK, 5 targets": {
+      "cells": 500,
+      "prior_mean_guess": 22.572676633697178,
+      "network": 21.85974933755002,
+      "network_per_seed": [
+        21.871725506669254,
+        21.847766603521524
+      ],
+      "network_coverage": 0.889,
+      "floor": 20.712630119097376,
+      "floor_coverage": 0.9,
+      "network_one_nk_cell": 22.622911184836582,
+      "floor_one_nk_cell": 22.1995713497764
+    },
+    "4 NK, 1 targets": {
+      "cells": 100,
+      "prior_mean_guess": 20.425638080111895,
+      "network": 20.412673552044463,
+      "network_per_seed": [
+        20.475366081033027,
+        20.349787884210325
+      ],
+      "network_coverage": 0.93,
+      "floor": 20.425638080111895,
+      "floor_coverage": 0.94,
+      "network_one_nk_cell": 20.520825660687247,
+      "floor_one_nk_cell": 20.425638080111895
+    },
+    "4 NK, 2 targets": {
+      "cells": 200,
+      "prior_mean_guess": 22.876827813435344,
+      "network": 20.35475465593646,
+      "network_per_seed": [
+        20.302215625667873,
+        20.407158422857925
+      ],
+      "network_coverage": 0.92,
+      "floor": 19.497982657889235,
+      "floor_coverage": 0.915,
+      "network_one_nk_cell": 21.760318106242345,
+      "floor_one_nk_cell": 21.838395085297147
+    },
+    "4 NK, 3 targets": {
+      "cells": 300,
+      "prior_mean_guess": 22.14976594281468,
+      "network": 20.02267767755831,
+      "network_per_seed": [
+        20.06165543975342,
+        19.98362388996039
+      ],
+      "network_coverage": 0.8983333333333333,
+      "floor": 17.67075599640164,
+      "floor_coverage": 0.91,
+      "network_one_nk_cell": 22.010815139014472,
+      "floor_one_nk_cell": 21.155616561908094
+    },
+    "4 NK, 4 targets": {
+      "cells": 400,
+      "prior_mean_guess": 23.013638766430137,
+      "network": 21.3942895313083,
+      "network_per_seed": [
+        21.503612225923106,
+        21.284405331980174
+      ],
+      "network_coverage": 0.89125,
+      "floor": 20.299049909028984,
+      "floor_coverage": 0.89,
+      "network_one_nk_cell": 22.533297489001708,
+      "floor_one_nk_cell": 22.144778972068565
+    },
+    "4 NK, 5 targets": {
+      "cells": 500,
+      "prior_mean_guess": 22.562709998193068,
+      "network": 21.009269183601024,
+      "network_per_seed": [
+        21.080416633413385,
+        20.93787997433655
+      ],
+      "network_coverage": 0.903,
+      "floor": 19.587652387776135,
+      "floor_coverage": 0.918,
+      "network_one_nk_cell": 22.078154232361968,
+      "floor_one_nk_cell": 21.915510693117806
+    },
+    "5 NK, 1 targets": {
+      "cells": 100,
+      "prior_mean_guess": 22.214963567080797,
+      "network": 22.263382166634454,
+      "network_per_seed": [
+        22.263770575973286,
+        22.262993750519268
+      ],
+      "network_coverage": 0.885,
+      "floor": 22.214963567080805,
+      "floor_coverage": 0.9,
+      "network_one_nk_cell": 22.278765106643004,
+      "floor_one_nk_cell": 22.214963567080797
+    },
+    "5 NK, 2 targets": {
+      "cells": 200,
+      "prior_mean_guess": 22.73333758678883,
+      "network": 20.481910153336297,
+      "network_per_seed": [
+        20.572981787626052,
+        20.390431761605438
+      ],
+      "network_coverage": 0.91,
+      "floor": 18.803560855999724,
+      "floor_coverage": 0.91,
+      "network_one_nk_cell": 22.140265506698345,
+      "floor_one_nk_cell": 22.197795563069572
+    },
+    "5 NK, 3 targets": {
+      "cells": 300,
+      "prior_mean_guess": 23.18018305911756,
+      "network": 20.576003397665488,
+      "network_per_seed": [
+        20.629705028962963,
+        20.52216124240972
+      ],
+      "network_coverage": 0.88,
+      "floor": 17.98618266163155,
+      "floor_coverage": 0.9166666666666666,
+      "network_one_nk_cell": 22.44823650744644,
+      "floor_one_nk_cell": 21.812210002775124
+    },
+    "5 NK, 4 targets": {
+      "cells": 400,
+      "prior_mean_guess": 23.2476495602506,
+      "network": 21.43304696164046,
+      "network_per_seed": [
+        21.490642690145155,
+        21.375296042026676
+      ],
+      "network_coverage": 0.88,
+      "floor": 19.579570451876684,
+      "floor_coverage": 0.895,
+      "network_one_nk_cell": 22.73105926304938,
+      "floor_one_nk_cell": 22.21403447844806
+    },
+    "5 NK, 5 targets": {
+      "cells": 500,
+      "prior_mean_guess": 22.577293467446264,
+      "network": 21.049432359162747,
+      "network_per_seed": [
+        21.051300367372026,
+        21.047564185164468
+      ],
+      "network_coverage": 0.903,
+      "floor": 19.65277825400811,
+      "floor_coverage": 0.902,
+      "network_one_nk_cell": 22.21893774881798,
+      "floor_one_nk_cell": 22.01299990720737
+    },
+    "6 NK, 1 targets": {
+      "cells": 100,
+      "prior_mean_guess": 21.373870963355518,
+      "network": 21.352241924879017,
+      "network_per_seed": [
+        21.35914847917049,
+        21.34533313588409
+      ],
+      "network_coverage": 0.945,
+      "floor": 21.373870963355525,
+      "floor_coverage": 0.96,
+      "network_one_nk_cell": 21.416568272255613,
+      "floor_one_nk_cell": 21.37387096335552
+    },
+    "6 NK, 2 targets": {
+      "cells": 200,
+      "prior_mean_guess": 23.232539530410655,
+      "network": 19.43340273155975,
+      "network_per_seed": [
+        19.468202943823012,
+        19.398540089195077
+      ],
+      "network_coverage": 0.92,
+      "floor": 17.23254657636035,
+      "floor_coverage": 0.915,
+      "network_one_nk_cell": 22.21127705585984,
+      "floor_one_nk_cell": 21.32339216437773
+    },
+    "6 NK, 3 targets": {
+      "cells": 300,
+      "prior_mean_guess": 23.03877771611394,
+      "network": 18.742085772888903,
+      "network_per_seed": [
+        18.79718222421611,
+        18.686826875268657
+      ],
+      "network_coverage": 0.925,
+      "floor": 16.657120787330392,
+      "floor_coverage": 0.93,
+      "network_one_nk_cell": 22.567563064675912,
+      "floor_one_nk_cell": 21.559850488101205
+    },
+    "6 NK, 4 targets": {
+      "cells": 400,
+      "prior_mean_guess": 22.310564263604366,
+      "network": 19.77632233009747,
+      "network_per_seed": [
+        19.93247281264967,
+        19.618929057948236
+      ],
+      "network_coverage": 0.9075,
+      "floor": 18.082475052397843,
+      "floor_coverage": 0.895,
+      "network_one_nk_cell": 21.88057277450233,
+      "floor_one_nk_cell": 21.83396400959196
+    },
+    "6 NK, 5 targets": {
+      "cells": 500,
+      "prior_mean_guess": 22.6435284870122,
+      "network": 20.02546116935472,
+      "network_per_seed": [
+        20.15364586348702,
+        19.896450650802517
+      ],
+      "network_coverage": 0.893,
+      "floor": 18.202106418249716,
+      "floor_coverage": 0.888,
+      "network_one_nk_cell": 21.753103776687624,
+      "floor_one_nk_cell": 21.386655815696724
+    }
+  },
+  "speed_from_longest_step": {
+    "median_relative_error": 0.026941350724572932,
+    "99_percent": 0.04739348149920975
+  },
+  "trained_without_noise": {
+    "kappa": {
+      "rmse": 0.4733068044797261,
+      "coverage": 0.8503333333333334,
+      "floor": 0.37916606046446727
+    },
+    "d_tau": {
+      "rmse": 0.050028817919738976,
+      "coverage": 0.8893809523809524,
+      "floor": 0.04658777587271875
+    },
+    "target_L": {
+      "rmse": 21.32040741081914,
+      "coverage": 0.9014444444444445,
+      "floor": 20.172532427108845
+    }
+  }
+}
