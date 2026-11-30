@@ -383,6 +383,18 @@ reveal `target_L` through tiny speed differences (`speed_artifact.py`).
 Without noise and with one seed, the graph embedding is not better than the summaries for
 `kappa`, `d_tau` or `target_L`. See `manuscript/methodology.tex`.
 
+### Inferred against true
+
+```bash
+python plot_inferred_vs_true.py                # noise-free networks: summaries and graph network
+python plot_inferred_vs_true.py --noise 0.01   # networks trained and tested with position noise
+python plot_inferred_vs_true.py --cells        # cell graph
+```
+
+Each panel shows the posterior mean against the true value of the test scenes, next to the
+exact floor; a second figure shows 90% intervals. Files go to `plot/inferred_vs_true/`, which Git
+ignores.
+
 ## Cell graph
 
 In `cell_scene.py` every NK cell has its own `kappa`, `d_tau` and speed, and every target its

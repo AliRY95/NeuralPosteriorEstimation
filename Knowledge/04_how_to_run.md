@@ -8,6 +8,7 @@ Use `../myEnv/bin/python` (Python 3.12) from the repository root. The readme has
     python information_limits.py                       # exact floor and bound -> data/information_limits.json
     python information_limits.py speed --scenes 800    # what the speed says about target_L -> data/speed_information.json
     python speed_artifact.py                           # a network that uses it -> data/speed_artifact.json
+    python plot_inferred_vs_true.py [--noise 0.01] [--cells]   # figures -> plot/inferred_vs_true/
     ./run_gnn_comparison.sh 1 2                        # graph against summaries, 1 % position noise, several hours on a CPU
     python train_gnn_comparison.py evaluate            # score whatever is trained -> data/gnn_comparison_noise0.01.json
     VARIANT=without_speed ./run_gnn_comparison.sh 1    # the same without inferring s

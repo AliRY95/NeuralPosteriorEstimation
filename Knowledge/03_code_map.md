@@ -10,6 +10,7 @@ Run everything from the repository root. Modules in folders run as `python -m fo
 | `multitarget_model.py` | Scenes with 1–5 targets: `simulate_scene` (one full path), `encode_observation` (raw, 165 numbers), `encode_summary` (57 statistics), `simulate_dataset` (parallel) |
 | `train_multitarget_model.py` | Trains the main posterior with sbi |
 | `information_limits.py` | Exact floor of the turns (one NK cell, and scenes of several cells), Cramér–Rao bound, and what the speed adds (`09`) |
+| `plot_inferred_vs_true.py` | Figures of inferred against true values for every network, with the exact floor, and 90 % intervals |
 | `speed_artifact.py` | Shows that noise-free walks reveal `target_L` to a network that resolves tiny speed differences (`09`) |
 | `gnn_model.py` | Graph embedding of a scene (`10`) |
 | `train_gnn_comparison.py`, `run_gnn_comparison.sh` | Trains the graph and summary posteriors with resumable training, scores both with the exact floor |

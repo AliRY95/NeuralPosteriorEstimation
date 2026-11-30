@@ -39,7 +39,7 @@ def score_posterior(
     seed: int = 0,
     device: str = "cpu",
 ) -> dict[str, np.ndarray]:
-    """Per scene: error of the posterior mean, 90% interval membership, log density of the truth.
+    """Per scene: posterior mean and 90% interval, error, interval membership, log density of truth.
 
     Samples outside the prior box are rejected, and the log density is renormalised to match.
     """
@@ -47,7 +47,7 @@ def score_posterior(
     low = torch.as_tensor(low, dtype=torch.float32, device=device)
     high = torch.as_tensor(high, dtype=torch.float32, device=device)
     levels = torch.tensor([0.05, 0.95], device=device)
-    means, covered, log_probs, accepted = [], [], [], []
+    means, lower, upper, covered, log_probs, accepted = [], [], [], [], [], []
     with torch.no_grad():
         for start in range(0, len(x), 50):
             batch = torch.from_numpy(x[start : start + 50]).to(device)
@@ -60,11 +60,16 @@ def score_posterior(
                 )
                 bounds = torch.quantile(samples, levels, dim=0)
                 means.append(samples.mean(0).cpu().numpy())
+                lower.append(bounds[0].cpu().numpy())
+                upper.append(bounds[1].cpu().numpy())
                 inside = (truth[index] >= bounds[0]) & (truth[index] <= bounds[1])
                 covered.append(inside.cpu().numpy())
                 accepted.append(fraction)
                 log_probs.append(log_prob[index].item() - np.log(max(fraction, 1 / MAX_DRAWS)))
     return {
+        "mean": np.asarray(means),
+        "lower": np.asarray(lower),
+        "upper": np.asarray(upper),
         "error": np.asarray(means) - theta,
         "covered": np.asarray(covered),
         "log_prob": np.asarray(log_probs),

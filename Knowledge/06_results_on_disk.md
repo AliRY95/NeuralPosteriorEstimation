@@ -21,3 +21,6 @@ RMSE of the posterior mean on 500 simulated scenes, with coverage of nominal 90 
   one-target scenes: `s` RMSE 0.31 against 0.13, the other parameters nearly equal and near the prior.
 
 No experimental inference on disk should be used (`08`).
+
+Figures of inferred against true values: `plot/inferred_vs_true/` (from `plot_inferred_vs_true.py`, git-ignored, can be regenerated from the trained networks).
+Older accuracy plots came from an evaluation that reused the training seed and were deleted.
