@@ -16,6 +16,8 @@ MAX_TARGETS = 5
 SUMMARY_REFERENCE_LENGTHS = (2.0, 8.0, 25.0, 70.0)
 SUMMARY_INPUT_LENGTH = 57
 RAW_SCHEMA = "nk_relative_50_x_y_time_then_5_sorted_target_x_y_mask"
+# Third entry of the seed sequence of the position noise, so that it never meets a walk's stream.
+NOISE_STREAM = 2**31 - 1
 SUMMARY_SCHEMA = "multitarget_summary_v1"
 
 
@@ -295,6 +297,16 @@ def simulate_scene(
     return simulate_codling_walk(theta, config, rng), targets
 
 
+def add_position_noise(positions: np.ndarray, sd: float, seed: int, index: int) -> np.ndarray:
+    """Add independent Gaussian noise of standard deviation ``sd`` to every recorded coordinate.
+
+    The draws depend only on ``seed`` and ``index``: the walk is the same at every noise level, and
+    the noise is the same up to its size.
+    """
+    rng = np.random.default_rng(np.random.SeedSequence([seed, index, NOISE_STREAM]))
+    return positions + sd * rng.normal(size=positions.shape)
+
+
 def _simulate_chunk(
     start: int,
     theta: np.ndarray,
@@ -305,6 +317,7 @@ def _simulate_chunk(
     turn_bias_mode: str,
     feature_mode: str,
     sequence_length: int,
+    position_noise: float,
 ) -> tuple[int, np.ndarray]:
     encoder = encode_summary if feature_mode == "summary" else encode_observation
     width = SUMMARY_INPUT_LENGTH if feature_mode == "summary" else raw_input_length(sequence_length)
@@ -327,8 +340,16 @@ def _simulate_chunk(
                 np.interp(times, trajectory.t, trajectory.y),
             )
         )
+        if position_noise:
+            sd = position_noise * float(params[3])
+            positions = add_position_noise(positions, sd, seed, start + offset)
+        # With noise a target at the edge can be slightly further away than the placement radius.
         result[offset] = encoder(
-            times, positions, targets, radius=radius, sequence_length=sequence_length
+            times,
+            positions,
+            targets,
+            radius=None if position_noise else radius,
+            sequence_length=sequence_length,
         )
     return start, result
 
@@ -345,8 +366,13 @@ def simulate_dataset(
     turn_bias_mode: str = "legacy",
     feature_mode: str = "raw",
     sequence_length: int = SEQUENCE_LENGTH,
+    position_noise: float = 0.0,
 ) -> np.ndarray:
-    """Simulate indexed samples reproducibly, independent of worker count."""
+    """Simulate indexed samples reproducibly, independent of worker count.
+
+    ``position_noise`` is the standard deviation of the noise on every recorded coordinate, relative
+    to the speed ``s`` (the distance covered in one time unit). 0.01 is 1% of a step.
+    """
     theta = np.asarray(theta, dtype=np.float32)
     counts_array = np.asarray(counts)
     if (
@@ -368,6 +394,8 @@ def simulate_dataset(
         raise ValueError("radius, worker count and chunk size must be positive; seed nonnegative")
     if sequence_length < 2:
         raise ValueError("sequence_length must be at least 2")
+    if not np.isfinite(position_noise) or position_noise < 0:
+        raise ValueError("position_noise must be finite and nonnegative")
     if target_L_mode not in ("legacy", "direct", "physical_length"):
         raise ValueError("unknown target_L_mode")
     if turn_bias_mode not in ("legacy", "wrapped"):
@@ -388,6 +416,7 @@ def simulate_dataset(
             turn_bias_mode,
             feature_mode,
             sequence_length,
+            position_noise,
         )
         for start in starts
     )
@@ -408,6 +437,7 @@ def simulate_dataset(
                 repeat(turn_bias_mode),
                 repeat(feature_mode),
                 repeat(sequence_length),
+                repeat(position_noise),
             )
             for start, data in chunks:
                 output[start : start + len(data)] = data

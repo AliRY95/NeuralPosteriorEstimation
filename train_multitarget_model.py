@@ -38,6 +38,7 @@ def make_dataset(
     turn_bias_mode: str = "legacy",
     feature_mode: str = "raw",
     sequence_length: int = SEQUENCE_LENGTH,
+    position_noise: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     rng = np.random.default_rng(seed)
     theta = rng.uniform(LOW, HIGH, size=(n, 4)).astype(np.float32)
@@ -53,6 +54,7 @@ def make_dataset(
         turn_bias_mode=turn_bias_mode,
         feature_mode=feature_mode,
         sequence_length=sequence_length,
+        position_noise=position_noise,
     )
     return theta, x, counts
 
@@ -78,6 +80,12 @@ def main() -> None:
     parser.add_argument("--feature-mode", choices=("summary", "raw"), default="summary")
     parser.add_argument("--density-estimator", choices=("nsf", "maf"), default="nsf")
     parser.add_argument("--sequence-length", type=int, default=SEQUENCE_LENGTH)
+    parser.add_argument(
+        "--position-noise",
+        type=float,
+        default=0.01,
+        help="noise on every recorded coordinate, relative to the speed s",
+    )
     parser.add_argument("--save", type=Path, default=Path("NN/multitarget_summary"))
     args = parser.parse_args()
     if (
@@ -89,10 +97,12 @@ def main() -> None:
         or args.seed < 0
         or not np.isfinite(args.radius_um)
         or args.radius_um <= 0
+        or not np.isfinite(args.position_noise)
+        or args.position_noise < 0
     ):
         parser.error(
             "sample sizes, sequence length, workers, threads, radius, epochs and batch size "
-            "must be positive"
+            "must be positive, and the position noise must not be negative"
         )
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA was requested but is not available")
@@ -112,6 +122,7 @@ def main() -> None:
         turn_bias_mode=args.turn_bias_mode,
         feature_mode=args.feature_mode,
         sequence_length=args.sequence_length,
+        position_noise=args.position_noise,
     )
     print(f"Training simulations complete in {time.monotonic() - start:.1f}s", flush=True)
     print(f"Simulating {args.n_validation:,} independent validation trajectories", flush=True)
@@ -124,6 +135,7 @@ def main() -> None:
         turn_bias_mode=args.turn_bias_mode,
         feature_mode=args.feature_mode,
         sequence_length=args.sequence_length,
+        position_noise=args.position_noise,
     )
     prior = BoxUniform(
         torch.tensor(LOW, device=args.device),
@@ -176,6 +188,7 @@ def main() -> None:
         "initial_heading": "uniform_0_2pi",
         "target_placement": "uniform_area_disk_centered_at_initial_nk",
         "target_radius_um": args.radius_um,
+        "position_noise": args.position_noise,
         "target_count_min": 1,
         "target_count_max": MAX_TARGETS,
         "target_counts_training": {

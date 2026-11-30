@@ -52,7 +52,7 @@ def _run(monkeypatch, root, model, epochs, *extra):
     argv = [
         "train", "train", "--model", model, "--root", str(root), "--n-sim", "600",
         "--batch-size", "100", "--epochs", str(epochs),
-        "--workers", "1", "--threads", "1", *extra,
+        "--workers", "1", "--threads", "1", "--noise", "0", *extra,
     ]  # fmt: skip
     monkeypatch.setattr(sys, "argv", argv)
     comparison.main()
@@ -99,7 +99,7 @@ def test_variant_without_speed_infers_three_parameters_from_the_same_walks(tmp_p
         _run(monkeypatch, tmp_path, model, 1, *variant)
     report = tmp_path / "report.json"
     argv = [
-        "train", "evaluate", *variant, "--root", str(tmp_path), "--scenes", "4",
+        "train", "evaluate", *variant, "--root", str(tmp_path), "--scenes", "4", "--noise", "0",
         "--report", str(report), "--workers", "1", "--threads", "1",
     ]  # fmt: skip
     monkeypatch.setattr(sys, "argv", argv)
@@ -116,3 +116,31 @@ def test_variant_without_speed_infers_three_parameters_from_the_same_walks(tmp_p
     # Both variants read the same cached walks.
     with np.load(tmp_path / "cache" / "train_raw_600.npz") as data:
         assert data["theta"].shape == (600, 4)
+
+
+def test_noise_levels_have_their_own_folders_and_report_the_noise_free_networks(
+    tmp_path, monkeypatch
+):
+    for model in comparison.FEATURES:
+        _run(monkeypatch, tmp_path, model, 1)  # noise-free
+        _run(monkeypatch, tmp_path, model, 1, "--noise", "0.05")
+        assert (tmp_path / f"{model}_seed1" / "model.pt").exists()
+        assert (tmp_path / "noise_0.05" / f"{model}_seed1" / "model.pt").exists()
+    data = [np.load(f) for f in (
+        tmp_path / "cache" / "train_raw_600.npz",
+        tmp_path / "noise_0.05" / "cache" / "train_raw_600.npz",
+    )]  # fmt: skip
+    np.testing.assert_array_equal(data[0]["theta"], data[1]["theta"])
+    assert not np.array_equal(data[0]["x"], data[1]["x"])
+
+    report = tmp_path / "report.json"
+    argv = [
+        "train", "evaluate", "--noise", "0.05", "--root", str(tmp_path), "--scenes", "4",
+        "--report", str(report), "--workers", "1", "--threads", "1",
+    ]  # fmt: skip
+    monkeypatch.setattr(sys, "argv", argv)
+    comparison.main()
+    result = json.loads(report.read_text())
+    assert result["noise"] == 0.05
+    for model in comparison.FEATURES:
+        assert {model, f"{model}_without_noise"} <= set(result["groups"]["all"])

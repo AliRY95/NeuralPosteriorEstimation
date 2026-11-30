@@ -59,6 +59,8 @@ def main() -> None:
         "turn_bias_mode": config.get("turn_bias_mode", "legacy"),
         "feature_mode": feature_mode,
         "sequence_length": sequence_length,
+        # Checkpoints from before position noise existed were trained without it.
+        "position_noise": float(config.get("position_noise", 0.0)),
     }
     if args.target_count is None:
         theta, observations, counts = make_dataset(args.scenes, **simulation_options)

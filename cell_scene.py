@@ -12,6 +12,7 @@ from itertools import repeat
 
 import numpy as np
 
+from multitarget_model import add_position_noise
 from simulator_trajectory import simulate_codling_walk
 
 MAX_NK = 6
@@ -79,16 +80,31 @@ def draw_parameters(scenes: int, seed: int, nk_counts, target_counts) -> dict[st
     }
 
 
-def _record_scene(index, nk_theta, lengths, nk_mask, target_mask, seed, sequence_length):
+def _record_scene(
+    index, nk_theta, lengths, nk_mask, target_mask, seed, sequence_length, position_noise
+):
     paths, targets = simulate_cells(
         nk_theta[nk_mask], lengths[target_mask], seed, index, sequence_length
     )
     tracks = np.zeros((MAX_NK, sequence_length, 2), dtype=np.float32)
+    clean = np.zeros((MAX_NK, sequence_length, 2))
     for row, path in enumerate(paths):
-        tracks[row] = record(path, sequence_length)
+        clean[row] = record(path, sequence_length)
+    if position_noise:
+        # One block of draws for all rows, so that a cell's noise does not depend on the others.
+        sd = position_noise * nk_theta[nk_mask][:, 2]
+        clean[: len(paths)] += (
+            sd[:, None, None] * _noise(index, seed, sequence_length)[: len(paths)]
+        )
+    tracks[: len(paths)] = clean[: len(paths)]
     padded = np.zeros((MAX_TARGETS, 2), dtype=np.float32)
     padded[: len(targets)] = targets
     return tracks, padded
+
+
+def _noise(index: int, seed: int, sequence_length: int) -> np.ndarray:
+    """Standard Gaussian noise of the NK tracks (MAX_NK, time, 2) of scene ``index``."""
+    return add_position_noise(np.zeros((MAX_NK, sequence_length, 2)), 1.0, seed, index)
 
 
 def simulate_cell_dataset(
@@ -99,8 +115,15 @@ def simulate_cell_dataset(
     nk_counts=ALL_NK_COUNTS,
     target_counts=ALL_TARGET_COUNTS,
     workers: int = 1,
+    position_noise: float = 0.0,
 ) -> dict[str, np.ndarray]:
-    """Tracks (scenes, MAX_NK, time, 2), targets, masks and parameters of simulated scenes."""
+    """Tracks (scenes, MAX_NK, time, 2), targets, masks and parameters of simulated scenes.
+
+    ``position_noise`` is the standard deviation of the noise on every recorded coordinate, relative
+    to the speed of its NK cell.
+    """
+    if not np.isfinite(position_noise) or position_noise < 0:
+        raise ValueError("position_noise must be finite and nonnegative")
     data = draw_parameters(scenes, seed, nk_counts, target_counts)
     arguments = (
         range(scenes),
@@ -110,6 +133,7 @@ def simulate_cell_dataset(
         data["target_mask"],
         repeat(seed),
         repeat(sequence_length),
+        repeat(position_noise),
     )
     if workers == 1:
         rows = list(map(_record_scene, *arguments))

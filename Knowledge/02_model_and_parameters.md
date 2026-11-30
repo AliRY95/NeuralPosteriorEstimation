@@ -70,7 +70,8 @@ uniform random heading. The experimental model starts at `(-d, 0)` with heading 
 
 ## 5. Observation encodings (`multitarget_model.py`)
 
-Positions are linearly interpolated to `sequence_length = 50` times.
+Positions are linearly interpolated to `sequence_length = 50` times. Optional `position_noise` adds Gaussian noise (relative to `s`) to the recorded
+positions before encoding; the training and test scripts use 1 % by default (`10`).
 
 - **Raw** (`encode_observation`): 50 × (x, y, t) relative to the start, followed by five
   distance-sorted target slots (x, y, presence). Length 165.

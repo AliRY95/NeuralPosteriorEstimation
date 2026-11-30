@@ -2,9 +2,10 @@
 
     python manuscript/make_tables.py        # from the repository root
 
-Reads data/information_limits.json, data/speed_information.json, data/gnn_comparison.json (and its
-variant without speed), data/cell_graph.json and the 400-step validation report, and writes
-manuscript/generated.tex. Reports that do not exist yet are marked as pending in the manuscript.
+Reads data/information_limits.json, data/speed_information.json, data/gnn_comparison*.json (without
+and with position noise, with and without inferring the speed), data/cell_graph.json and the
+400-step validation report, and writes manuscript/generated.tex. Reports that do not exist yet are
+marked as pending in the manuscript.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ DIGITS = {"kappa": 3, "d_tau": 4, "target_L": 1, "s": 4}
 WIDTHS = {"kappa": 3.0, "d_tau": 0.2, "target_L": 79.0, "s": 2.99}
 GAUSSIAN = math.sqrt(2 * math.pi * math.e)
 SLOW_DOWN_RADIUS = 1e-4
+NOISE = 0.01
 LONG_REPORT = "NN/multitarget_summary_400/posterior_flat_multi_target_cancer.validation.json"
 
 
@@ -104,6 +106,8 @@ def comparison_table(report: dict) -> str:
         "existing_checkpoint": "existing checkpoint (summaries, MAF)",
         "summary": "summaries, NSF",
         "gnn": "graph embedding, NSF",
+        "summary_without_noise": "summaries, trained without noise",
+        "gnn_without_noise": "graph embedding, trained without noise",
         "exact_path": "exact floor",
     }
     names = inferred(report)
@@ -171,6 +175,11 @@ def cell_table(report: dict) -> str:
     return "\n".join(rows)
 
 
+def np_spread(values: list[float]) -> float:
+    """Largest relative difference between training seeds."""
+    return max(values) / min(values) - 1
+
+
 def cell_macros(report: dict) -> dict[str, str]:
     everything = report["all"]
     values = {
@@ -187,8 +196,24 @@ def cell_macros(report: dict) -> dict[str, str]:
         values[f"{word}Cell"] = number(digits, block["network"])
         values[f"{word}CellFloor"] = number(digits, block["floor"])
         values[f"{word}CellExcess"] = f"{100 * (block['network'] / block['floor'] - 1):.0f}"
+        values[f"{word}CellLearned"] = learned(
+            block["prior_mean_guess"], block["network"], block["floor"]
+        )
         values[f"{word}CellCover"] = f"{100 * block['network_coverage']:.0f}"
         values[f"{word}CellFloorCover"] = f"{100 * block['floor_coverage']:.0f}"
+    for count, label in (("1", "One"), ("6", "Six")):
+        row = report["by_nk_count"][count]["target_L_several_targets"]
+        values[f"LengthCell{label}"] = number("target_L", row["network"])
+        values[f"LengthCell{label}Floor"] = number("target_L", row["floor"])
+        values[f"LengthCell{label}Learned"] = learned(
+            row["prior_mean_guess"], row["network"], row["floor"]
+        )
+    seeds = [
+        np_spread(block["network_per_seed"])
+        for block in everything.values()
+        if "network_per_seed" in block
+    ]
+    values["CellSeedSpread"] = f"{100 * max(seeds):.1f}"
     one = everything["target_L_one_target"]
     values["LengthOneTargetCell"] = number("target_L", one["network"])
     values["LengthOneTargetFloor"] = number("target_L", one["floor"])
@@ -303,9 +328,14 @@ def load(name: str) -> dict | None:
 def main() -> None:
     limits = load("information_limits")
     long = json.loads((ROOT / LONG_REPORT).read_text())
-    report, no_speed, cells = (
-        load(name) for name in ("gnn_comparison", "gnn_comparison_without_speed", "cell_graph")
-    )
+    report, cells = load("gnn_comparison"), load("cell_graph")
+    # Prefix of the macros and tables of every GNN comparison: noise-free, and with position noise
+    # (with and without inferring the speed).
+    comparisons = {
+        "": report,
+        "Noise": load(f"gnn_comparison_noise{NOISE:g}"),
+        "NoiseNoSpeed": load(f"gnn_comparison_noise{NOISE:g}_without_speed"),
+    }
     tables = {"LimitsRows": limits_table(limits), "LongRows": long_table(limits, long)}
     values = macros(limits, report, long)
     speed = load("speed_information")
@@ -327,12 +357,12 @@ def main() -> None:
         values["ArtefactNoiseMilli"] = number("target_L", rmse[1e-3])
         values["ArtefactPrior"] = number("target_L", artifact["results"][0]["prior_mean_guess"])
         values["ArtefactTestWalks"] = str(artifact["test_walks"])
-    for block, prefix in ((report, ""), (no_speed, "NoSpeed")):
+    for prefix, block in comparisons.items():
         if block:
             tables[f"{prefix}ComparisonRows"] = comparison_table(block)
             tables[f"{prefix}RatioRows"] = ratio_table(block)
-    if no_speed:
-        values |= comparison_macros(no_speed, "NoSpeed")
+            if prefix:
+                values |= comparison_macros(block, prefix)
     if cells:
         tables["CellRows"] = cell_table(cells)
         values |= cell_macros(cells)
@@ -343,7 +373,8 @@ def main() -> None:
     blocks = {
         "speed information": speed,
         "GNN comparison": report,
-        "GNN without speed": no_speed,
+        "GNN with noise": comparisons["Noise"],
+        "GNN with noise, without speed": comparisons["NoiseNoSpeed"],
         "cell graph": cells,
     }
     missing = [name for name, block in blocks.items() if not block]

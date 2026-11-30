@@ -68,10 +68,40 @@ the exact floor allows the network achieves (0 % = guessing the prior mean, 100 
 - **Its only advantage is `s`** (five times more precise), which is why its log probability is 1.56 nats higher: ln 5 = 1.6. `s` can be read off a
   noise-free walk, so this is worth nothing.
 - `s` accounts for about 7.8 of the 9.0 nats by which the graph model beats the prior, so the loss is nearly all about `s`. That could starve
-  the other parameters. **This is a hypothesis.** `--variant without_speed` (same walks, three parameters) tests it; result pending.
+  the other parameters. **This is a hypothesis.** `--variant without_speed` (same walks, three parameters) tests it, on noisy walks; result pending.
 - NSF on summaries is calibrated (89–90 %), and better than the existing MAF checkpoint (84 / 78 / 78 %). That checkpoint was trained on the same
   200,000 walks (seed 123, and its stored input means match ours), but with another split and schedule. They differ in more than the flow.
-- The cell graph leaves `s` out, so it does not have this problem. Its results are pending. Its test scenes were at first a hand-picked grid
-  of cell counts, unlike the training scenes. Now both come from one generator (`train_cell_graph.py`, 3000 test scenes).
+- The cell graph leaves `s` out, so it does not have this problem (below).
 
 Check before relying on this: `data/gnn_comparison.json` has `model_seeds`.
+
+## Result: cell graph (noise-free, two seeds, 3000 test scenes of the training generator)
+
+| | kappa | d_tau | target_L, 2–5 targets |
+|---|---|---|---|
+| network / floor (RMSE) | 0.436 / 0.379 | 0.0493 / 0.0466 | 21.2 / 20.0 |
+| prior mean guess | 0.868 | 0.0578 | 22.8 |
+| learned share | 92 % | 78 % | 60 % |
+| coverage of 90 % intervals | 89 % | 90 % | 90 % |
+
+- The two seeds agree to better than 1 %.
+- Pooling works: the error of `L` falls from 22.1 (one NK cell, floor 21.7) to 19.6 (six, floor 17.7). One target: 22.4 against 22.4 for guessing.
+- Test scenes were at first a hand-picked grid of cell counts. Now both come from one generator (`train_cell_graph.py`).
+- All floors use the turns only (`09`). The cell graph does not use the speed artefact: with one target it learns nothing about `L`.
+
+## Position noise (user's decision, 2026-11-29)
+
+Training and test walks get Gaussian noise of 1 % of the distance covered per time unit (`position_noise = 0.01`, relative to each walker's `s`) on
+every recorded coordinate, because noise-free walks reveal `target_L` (`09`). The noise has its own random stream: at every noise level the walk is
+the same and the noise is the same up to its size. Default `--noise 0.01` in `train_gnn_comparison.py`, `train_cell_graph.py` and `train_multitarget_model.py`;
+`--noise 0` gives noise-free walks. Real localisation noise is probably 5–15 % of a step and absolute, not relative: **not settled**.
+
+- 0.1 % is already enough to remove the artefact: a small network with noise-free training finds `L` from one target at 6.8, at 0.1 % noise 22.7, guessing 22.9.
+- **Networks trained without noise must be retrained.** On walks with 1 % noise (seed 1, 1000 scenes): the GNN's `kappa` error rises from 0.461 to 0.547, its `s`
+  intervals contain the truth in 0 % of cases, the log probability falls from 4.0 to −41. The summary network: 0.447 to 0.462, `s` coverage 4 %, −18.
+- Noise-free and noisy networks, caches and reports are kept in separate folders (`artifacts/gnn_comparison/noise_0.01/`, `data/*_noise0.01*.json`).
+
+### Runs in progress (2026-11-29 evening)
+
+`noise-queue` (a systemd user service): noise 1 %, comparison with speed (seed 1), cell graph (seeds 1, 2), comparison without speed (seed 1), comparison with
+speed (seed 2). Frozen code in `artifacts/*/code_snapshot_noise`. When results land, write them here and in the manuscript.

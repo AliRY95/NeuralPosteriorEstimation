@@ -293,6 +293,8 @@ turn/alignment statistics evaluated at four reference decay lengths. With
 `--feature-mode raw`, the input is 50 NK positions and normalized times,
 followed by five distance-sorted target `(x, y, presence)` slots. Time is
 resampled to 50 points over each observation.
+With `--position-noise` (default 0.01, relative to the speed `s`) the recorded positions carry
+Gaussian noise. Checkpoints made before 29 November 2026 were trained without it.
 The simulation runs from 0 to 49 time units, so `s` is distance per simulation
 time unit, not automatically a speed per second. Variable experimental
 durations require further calibration. The checkpoint expects known target
@@ -366,16 +368,20 @@ compare them on the same scenes, together with the exact floor:
 ```
 
 Training saves its state after every epoch, so the script can be interrupted and
-started again at any time. Results are written to `data/gnn_comparison.json`.
+started again at any time. Results without noise are in `data/gnn_comparison.json`.
 
 Test scenes are drawn exactly as the training walks, with another seed.
 
-Set `VARIANT=without_speed` to train the same two networks without inferring `s`, which
-can be read off a noise-free walk and dominates the training loss. Results go to
-`data/gnn_comparison_without_speed.json`.
+Set `VARIANT=without_speed` to train the same two networks without inferring `s`, whose
+precision dominates the training loss. Results go to `data/gnn_comparison_noise0.01.json`
+and, without `s`, to `data/gnn_comparison_noise0.01_without_speed.json`.
 
-With one seed, the graph embedding is not better than the summaries for `kappa`, `d_tau`
-or `target_L`. See `manuscript/methodology.tex`.
+Walks are recorded with Gaussian position noise, 1% of the distance covered per time unit
+(`--noise`, or `NOISE` for the scripts). `NOISE=0` gives noise-free walks, whose positions
+reveal `target_L` through tiny speed differences (`speed_artifact.py`).
+
+Without noise and with one seed, the graph embedding is not better than the summaries for
+`kappa`, `d_tau` or `target_L`. See `manuscript/methodology.tex`.
 
 ## Cell graph
 

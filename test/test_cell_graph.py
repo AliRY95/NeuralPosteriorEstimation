@@ -1,3 +1,4 @@
+import json
 import sys
 from types import SimpleNamespace
 
@@ -58,7 +59,7 @@ def test_masks_and_counts_cover_the_requested_grid():
 
 
 def test_training_and_test_scenes_have_the_same_counts(tmp_path):
-    args = SimpleNamespace(root=tmp_path, samples=50, workers=1)
+    args = SimpleNamespace(root=tmp_path, samples=50, workers=1, noise=0.0)
     seeds = {"train": train_cell_graph.TRAIN_SEED, "test": train_cell_graph.TEST_SEED}
     data = {name: train_cell_graph.dataset(args, name, 60, seed) for name, seed in seeds.items()}
     counts = {
@@ -209,7 +210,7 @@ def test_exact_direction_matches_the_simulator():
 
 
 def test_training_and_evaluation_run_end_to_end(tmp_path, monkeypatch):
-    common = ["--root", str(tmp_path / "run"), "--workers", "2", "--threads", "1"]
+    common = ["--root", str(tmp_path / "run"), "--workers", "2", "--threads", "1", "--noise", "0"]
     short = ["--scenes", "60", "--epochs", "1", "--batch-size", "16"]
     monkeypatch.setattr(sys, "argv", ["x", "train", *common, *short])
     train_cell_graph.main()
@@ -223,3 +224,19 @@ def test_training_and_evaluation_run_end_to_end(tmp_path, monkeypatch):
     with np.load(tmp_path / "run" / "cache" / "test_16_50.npz") as data:
         for key, value in expected.items():
             np.testing.assert_array_equal(data[key], value)
+
+
+def test_noisy_run_reports_the_networks_trained_without_noise(tmp_path, monkeypatch):
+    root = ["--root", str(tmp_path / "run"), "--workers", "2", "--threads", "1"]
+    short = ["--scenes", "60", "--epochs", "1", "--batch-size", "16"]
+    for noise in ("0", "0.05"):
+        monkeypatch.setattr(sys, "argv", ["x", "train", *root, *short, "--noise", noise])
+        train_cell_graph.main()
+    assert (tmp_path / "run" / "noise_0.05" / "seed1" / "model.pt").exists()
+    report = tmp_path / "report.json"
+    small = ["--test-scenes", "30", "--candidates", "128", "--report", str(report)]
+    monkeypatch.setattr(sys, "argv", ["x", "evaluate", *root, *small, "--noise", "0.05"])
+    train_cell_graph.main()
+    result = json.loads(report.read_text())
+    assert result["noise"] == 0.05
+    assert set(result["trained_without_noise"]) == {"kappa", "d_tau", "target_L"}

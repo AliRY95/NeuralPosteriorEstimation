@@ -4,7 +4,9 @@
     python train_cell_graph.py evaluate        # writes data/cell_graph.json
 
 Test scenes come from the generator of the training scenes, with another seed, so they have the same
-distribution: the same priors, and every number of NK cells and targets equally often.
+distribution: the same priors, and every number of NK cells and targets equally often. Both are
+recorded with position noise (``--noise``, relative to each NK cell's speed, 1% by default; 0 gives
+noise-free tracks). Networks, data and reports of different noise levels are kept apart.
 
 The floor is the exact posterior given every turn of every NK cell in the scene
 (``information_limits.exact_cell_posterior``). The same network is also applied to the first NK cell
@@ -37,12 +39,21 @@ TRAIN_SEED, TEST_SEED = 811, 5_000_811
 NAMES = ("kappa", "d_tau", "target_L")
 
 
+def base_of(args) -> Path:
+    """Folder of one noise level: the noise-free runs stay where they have always been."""
+    return args.root if args.noise == 0 else args.root / f"noise_{args.noise:g}"
+
+
 def dataset(args, name: str, scenes: int, seed: int) -> dict[str, np.ndarray]:
-    path = args.root / "cache" / f"{name}_{scenes}_{args.samples}.npz"
+    path = base_of(args) / "cache" / f"{name}_{scenes}_{args.samples}.npz"
     return cached(
         path,
         lambda: simulate_cell_dataset(
-            scenes, seed, sequence_length=args.samples, workers=args.workers
+            scenes,
+            seed,
+            sequence_length=args.samples,
+            workers=args.workers,
+            position_noise=args.noise,
         ),
     )
 
@@ -73,7 +84,7 @@ def gains(model, batch) -> dict[str, torch.Tensor]:
 
 
 def train(args) -> None:
-    folder = args.root / f"seed{args.seed}"
+    folder = base_of(args) / f"seed{args.seed}"
     if (folder / "result.json").exists():
         print(f"{folder.name}: already finished", flush=True)
         return
@@ -101,6 +112,7 @@ def train(args) -> None:
         "batch_size": args.batch_size,
         "learning_rate": args.learning_rate,
         "epochs": args.epochs,
+        "noise": args.noise,
     }
     fit(model, folder, settings, indices=fit_part, loss=loss, validation_loss=validation_loss)
 
@@ -160,6 +172,13 @@ def rmse(error: np.ndarray) -> float:
     return float(np.sqrt(np.mean(np.square(error))))
 
 
+def load_network(folder: Path) -> CellGraphNet:
+    model = CellGraphNet()
+    checkpoint = torch.load(folder / "model.pt", map_location="cpu", weights_only=True)
+    model.load_state_dict(checkpoint["state_dict"])
+    return model.eval()
+
+
 def evaluate(args) -> None:
     configure_torch(args.threads)
     scenes = args.test_scenes
@@ -171,15 +190,12 @@ def evaluate(args) -> None:
     data = as_tensors(raw)
     alone = {**data, "nk_mask": data["nk_mask"] & (torch.arange(MAX_NK) == 0)}
 
-    folders = sorted(path.parent for path in args.root.glob("seed*/model.pt"))
+    folders = sorted(path.parent for path in base_of(args).glob("seed*/model.pt"))
     if not folders:
         raise RuntimeError("no trained model found")
     networks, networks_alone = [], []
     for folder in folders:
-        model = CellGraphNet()
-        checkpoint = torch.load(folder / "model.pt", map_location="cpu", weights_only=True)
-        model.load_state_dict(checkpoint["state_dict"])
-        model.eval()
+        model = load_network(folder)
         networks.append(predict(model, data))
         networks_alone.append(predict(model, alone))
 
@@ -217,7 +233,10 @@ def evaluate(args) -> None:
             result["floor_one_nk_cell"] = rmse(floor["length_mean_one_cell"][chosen] - true)
         return result
 
+    name = "cell_graph" + (f"_noise{args.noise:g}" if args.noise > 0 else "")
+    output = args.report or Path(f"data/{name}.json")
     report: dict = {
+        "noise": args.noise,
         "samples": args.samples,
         "test_scenes": scenes,
         "train_seed": TRAIN_SEED,
@@ -258,21 +277,42 @@ def evaluate(args) -> None:
         "median_relative_error": float(np.median(error)),
         "99_percent": float(np.quantile(error, 0.99)),
     }
-    write_json(args.report, report)
+    if args.noise > 0:
+        # How the networks trained without noise do on noisy tracks: must they be retrained?
+        runs = [
+            predict(load_network(p.parent), data) for p in sorted(args.root.glob("seed*/model.pt"))
+        ]
+        if runs:
+            report["trained_without_noise"] = {
+                name: {
+                    "rmse": rmse(np.stack([run[name][0].numpy() for run in runs]) - truth[name]),
+                    "coverage": float(np.mean([run[name][1].numpy().mean() for run in runs])),
+                    "floor": rmse(exact[name][0] - truth[name]),
+                }
+                for name in NAMES
+            }
+            print(f"trained without noise, on noisy tracks: {report['trained_without_noise']}")
+    write_json(output, report)
     for title, entry in (*report["all"].items(), *report["by_nk_count"].items()):
         rows = entry.items() if title in report["by_nk_count"] else [(title, entry)]
         for name, values in rows:
             label = f"{title} NK: {name}" if title in report["by_nk_count"] else name
             shown = {k: round(v, 4) for k, v in values.items() if isinstance(v, (int, float))}
             print(f"{label:34s} {shown}")
-    print(f"wrote {args.report}")
+    print(f"wrote {output}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("train", "evaluate"))
     parser.add_argument("--root", type=Path, default=Path("artifacts/cell_graph"))
-    parser.add_argument("--report", type=Path, default=Path("data/cell_graph.json"))
+    parser.add_argument("--report", type=Path, default=None)
+    parser.add_argument(
+        "--noise",
+        type=float,
+        default=0.01,
+        help="position noise relative to the speed of the NK cell; 0 for noise-free tracks",
+    )
     parser.add_argument("--samples", type=int, default=50)
     parser.add_argument("--scenes", type=int, default=40_000)
     parser.add_argument("--test-scenes", type=int, default=3000)

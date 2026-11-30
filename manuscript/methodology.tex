@@ -99,7 +99,8 @@ exponent of the mean squared displacement & $1.36$ to $1.93$ & $0.12$ / $0.59$ /
 \end{table}
 
 \paragraph{Scope of the results.} From here on no measured data are used: training and test scenes are simulated, from the same
-generator. The measured tracks enter only through one number, the placement radius of $80$, which came from mislabelled tracks (see above).
+generator. Unless stated otherwise the recorded positions are exact. New runs add Gaussian noise of $1\%$ of the distance covered in a time unit,
+$0.01\,s$, to every recorded coordinate, because noise-free walks leak $L$ (Section~\ref{sec:speed}). The measured tracks enter only through one number, the placement radius of $80$, which came from mislabelled tracks (see above).
 
 \section{Forward model}
 \label{sec:model}
@@ -486,13 +487,54 @@ $s$ and tests it.
 The comparison is running. Its results will appear here once \path{data/gnn_comparison.json} exists.
 \fi
 
+\subsection{With position noise}
+\label{sec:noise}
+The experiment is repeated on walks with Gaussian position noise of $1\%$ of the distance covered in a time unit, $0.01\,s$ per recorded
+coordinate, added to training and test walks with the same draws at every noise level (Section~\ref{sec:speed}). The walks under the noise are
+the same as above. The exact floor still uses the noise-free turns, so it can only be more generous here: it is lower than any
+floor for noisy data. The networks are trained from scratch with the same protocol. As a check, the networks of the previous subsection,
+trained without noise, are also scored on the noisy walks.
+\ifdefined\NoiseComparisonRows
+\begin{table}[h]
+\centering\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrl}
+\toprule
+& $\kappa$ & $d_\tau$ & $L$ & $s$ & coverage, \%\\
+\midrule
+\NoiseComparisonRows
+\bottomrule
+\end{tabular}
+\caption{As Table~\ref{tab:comparison}, for walks with $1\%$ position noise (from \NoiseComparisonSeeds{}).}
+\label{tab:noise}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Targets & $\kappa$ & $d_\tau$ & $L$ & $s$\\
+\midrule
+\NoiseRatioRows
+\bottomrule
+\end{tabular}
+\caption{As Table~\ref{tab:ratio}, for walks with $1\%$ position noise.}
+\label{tab:noiseratio}
+\end{table}
+
+% @@NOISE_RESULTS@@
+\else
+This run has not finished. Its results will appear here once \path{data/gnn_comparison_noise0.01.json} exists.
+\fi
+
 \subsection{Without the speed}
 \label{sec:nospeed}
-Both networks of the previous subsection are trained again on the same walks, with $\kappa$, $d_\tau$ and $L$ as the only inferred parameters.
-The inputs, flow, split and schedule are the same; only what is inferred differs. If the dominance of $s$ is what holds back the graph
-embedding, its errors in the other parameters should now fall to those of the summaries or below. If they do not, the explanation is wrong, and
+On the noisy walks the same two networks are trained once more with $\kappa$, $d_\tau$ and $L$ as the only inferred parameters. The inputs, flow,
+split and schedule are the same as in Section~\ref{sec:noise}; only what is inferred differs. If the dominance of $s$ in the loss is what holds back the
+graph embedding, its errors in the other parameters should now fall to those of the summaries or below. If they do not, the explanation is wrong, and
 the embedding or its training is at fault.
-\ifdefined\NoSpeedComparisonRows
+\ifdefined\NoiseNoSpeedComparisonRows
 \begin{table}[h]
 \centering\small
 \setlength{\tabcolsep}{4.5pt}
@@ -500,10 +542,10 @@ the embedding or its training is at fault.
 \toprule
 & $\kappa$ & $d_\tau$ & $L$ & coverage, \%\\
 \midrule
-\NoSpeedComparisonRows
+\NoiseNoSpeedComparisonRows
 \bottomrule
 \end{tabular}
-\caption{As Table~\ref{tab:comparison}, with $\kappa$, $d_\tau$ and $L$ inferred (from \NoSpeedComparisonSeeds). Coverage is for the three in that order.}
+\caption{As Table~\ref{tab:noise}, with $\kappa$, $d_\tau$ and $L$ inferred (from \NoiseNoSpeedComparisonSeeds{}). Coverage is for the three in that order.}
 \label{tab:nospeed}
 \end{table}
 
@@ -514,16 +556,16 @@ the embedding or its training is at fault.
 \toprule
 Targets & $\kappa$ & $d_\tau$ & $L$\\
 \midrule
-\NoSpeedRatioRows
+\NoiseNoSpeedRatioRows
 \bottomrule
 \end{tabular}
-\caption{As Table~\ref{tab:ratio}, with $\kappa$, $d_\tau$ and $L$ inferred.}
+\caption{As Table~\ref{tab:noiseratio}, with $\kappa$, $d_\tau$ and $L$ inferred.}
 \label{tab:nospeedratio}
 \end{table}
 
 % @@NOSPEED_RESULTS@@
 \else
-This run has not finished. Its results will appear here once \path{data/gnn_comparison_without_speed.json} exists.
+This run has not finished. Its results will appear here once \path{data/gnn_comparison_noise0.01_without_speed.json} exists.
 \fi
 
 \section{A graph of cells}
@@ -587,7 +629,21 @@ track of the same scenes, and shows what pooling tracks adds.}
 \label{tab:cells}
 \end{table}
 
-% @@CELL_RESULTS@@
+\paragraph{Reading the table.} The network is calibrated for all three parameters: its $90\%$ intervals contain the truth in $\KappaCellCover\%$,
+$\DtauCellCover\%$ and $\LengthCellCover\%$ of cases, close to the $90\%$ they should and to those of the exact posterior. Its errors are
+$\KappaCellExcess\%$ ($\kappa$), $\DtauCellExcess\%$ ($d_\tau$) and $\LengthCellExcess\%$ ($L$, several targets) above the floor, and its learned shares are
+$\KappaCellLearned\%$, $\DtauCellLearned\%$ and $\LengthCellLearned\%$. The two training seeds differ by at most $\CellSeedSpread\%$ in any error. Pooling works: with several
+targets the error of $L$ falls from $\LengthCellOne$ with one NK cell to $\LengthCellSix$ with six (floors $\LengthCellOneFloor$ and
+$\LengthCellSixFloor$), although the share learned stays near one half to two thirds ($\LengthCellOneLearned\%$ and $\LengthCellSixLearned\%$). With one target the error equals that of guessing, as it
+should when the turns contain nothing.
+
+\paragraph{Comparison with the other networks.} The scene networks of Section~\ref{sec:graph} are trained on one NK cell and on a wider range
+of speeds. They are not directly comparable, but their learned share for $L$ ($\LengthSummaryLearned\%$ for the summaries and $\LengthGraphLearned\%$ for the graph
+embedding) is below that of the cell graph. One possible reason, which this does not test, is that the cell graph does not infer $s$.
+
+\paragraph{Scope.} These tracks are noise-free. Training and test scenes with position noise (the standard from now on) follow in a later
+version of this document.
+
 \else
 Training is running. The results will appear here once \path{data/cell_graph.json} exists.
 \fi
@@ -614,10 +670,13 @@ headings. These checkpoints also predate a change in how the trajectories are sa
 \section*{Reproducibility}
 \begin{sloppypar}
 \path{information_limits.py} computes the limits and writes \path{data/information_limits.json}.
-\path{run_gnn_comparison.sh} trains and evaluates the networks of Section~\ref{sec:graph}
-and writes \path{data/gnn_comparison.json}. With the environment variable \texttt{VARIANT} set to
-\texttt{without\_speed}, it writes \path{data/gnn_comparison_without_speed.json}.
-\path{run_cell_graph.sh} does the same for the cell graph, in \path{data/cell_graph.json}.
+\path{run_gnn_comparison.sh} trains and evaluates the networks of Section~\ref{sec:graph}. The environment
+variables \texttt{NOISE} (default $0.01$, use $0$ for noise-free walks) and \texttt{VARIANT} (\texttt{without\_speed} leaves out $s$)
+select the run. The results are in \path{data/gnn_comparison.json} (noise-free),
+\path{data/gnn_comparison_noise0.01.json} and \path{data/gnn_comparison_noise0.01_without_speed.json}.
+\path{run_cell_graph.sh} does the same for the cell graph, in \path{data/cell_graph.json} and
+\path{data/cell_graph_noise0.01.json}. \path{information_limits.py speed} and \path{speed_artifact.py} write
+\path{data/speed_information.json} and \path{data/speed_artifact.json}.
 \path{manuscript/make_tables.py} writes the numbers into this document.
 The tests in \texttt{test/} check the likelihood against the simulator, the Fisher information against sampling, the bound against
 problems with known answers, and the calibration of the exact posterior.

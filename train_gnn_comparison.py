@@ -10,6 +10,11 @@ In noise-free walks the speed can be read off almost exactly, and its precision 
 training loss. ``--variant without_speed`` infers only kappa, d_tau and target_L, from the same
 walks.
 
+Walks are recorded with position noise (``--noise``, relative to the speed of the walker, 1% by
+default; 0 gives noise-free walks). Noise-free walks let a network read the decay length from
+speed differences of 1e-5, see ``speed_artifact.py``. Networks, data and reports of different noise
+levels are kept apart.
+
 Training writes a checkpoint after every epoch and resumes from it, so it can be interrupted at any
 time. ``run_gnn_comparison.sh`` runs everything; the steps can also be run one at a time:
 
@@ -48,48 +53,61 @@ PRIOR_SD = (HIGH - LOW) / np.sqrt(12.0)
 OLD_CHECKPOINT = Path("NN/multitarget_summary/posterior_flat_multi_target_cancer.pt")
 
 
-def training_data(root: Path, features: str, n: int, workers: int):
+def training_data(args, features: str):
     def make():
         theta, x, counts = make_dataset(
-            n, seed=TRAIN_SEED, workers=workers, feature_mode=features, **SIM
+            args.n_sim,
+            seed=TRAIN_SEED,
+            workers=args.workers,
+            feature_mode=features,
+            position_noise=args.noise,
+            **SIM,
         )
         return {"theta": theta, "x": x, "counts": counts}
 
-    return cached(root / "cache" / f"train_{features}_{n}.npz", make)
+    return cached(base_of(args) / "cache" / f"train_{features}_{args.n_sim}.npz", make)
 
 
-def test_block(count: int, scenes: int, features: str, workers: int):
+def test_block(args, count: int, features: str):
     seed = TEST_SEED + count
-    theta = np.random.default_rng(seed).uniform(LOW, HIGH, (scenes, 4)).astype(np.float32)
+    theta = np.random.default_rng(seed).uniform(LOW, HIGH, (args.scenes, 4)).astype(np.float32)
     x = simulate_dataset(
-        theta, np.full(scenes, count), seed=seed, workers=workers, feature_mode=features, **SIM
+        theta,
+        np.full(args.scenes, count),
+        seed=seed,
+        workers=args.workers,
+        feature_mode=features,
+        position_noise=args.noise,
+        **SIM,
     )
     return theta, x
 
 
-def test_data(root: Path, features: str, scenes: int, workers: int):
+def test_data(args, features: str):
     def make():
-        blocks = [test_block(c, scenes, features, workers) for c in range(1, MAX_TARGETS + 1)]
+        blocks = [test_block(args, c, features) for c in range(1, MAX_TARGETS + 1)]
         return {
             "theta": np.concatenate([block[0] for block in blocks]),
             "x": np.concatenate([block[1] for block in blocks]),
-            "counts": np.repeat(np.arange(1, MAX_TARGETS + 1), scenes),
+            "counts": np.repeat(np.arange(1, MAX_TARGETS + 1), args.scenes),
         }
 
-    return cached(root / "cache" / f"test_{features}_{scenes}.npz", make)
+    return cached(base_of(args) / "cache" / f"test_{features}_{args.scenes}.npz", make)
 
 
-def reference_data(root: Path, raw: dict[str, np.ndarray], scenes: int, workers: int):
+def reference_data(args, raw: dict[str, np.ndarray]):
+    """Exact posteriors of the test scenes. The walks under the noise are the same for any level."""
+
     def make():
         blocks = []
         for count in range(1, MAX_TARGETS + 1):
             mask = raw["counts"] == count
             blocks.append(
-                exact_posteriors(raw["theta"][mask], count, TEST_SEED + count, workers=workers)
+                exact_posteriors(raw["theta"][mask], count, TEST_SEED + count, workers=args.workers)
             )
         return {key: np.concatenate([block[key] for block in blocks]) for key in blocks[0]}
 
-    return cached(root / "cache" / f"reference_{scenes}.npz", make)
+    return cached(args.root / "cache" / f"reference_{args.scenes}.npz", make)
 
 
 def make_flow(model: str, density: str, theta: torch.Tensor, x: torch.Tensor):
@@ -115,8 +133,14 @@ def parameters_of(args) -> int:
     return VARIANTS[args.variant]
 
 
+def base_of(args) -> Path:
+    """Folder of one noise level: the noise-free runs stay where they have always been."""
+    return args.root if args.noise == 0 else args.root / f"noise_{args.noise:g}"
+
+
 def root_of(args) -> Path:
-    return args.root if args.variant == "with_speed" else args.root / args.variant
+    base = base_of(args)
+    return base if args.variant == "with_speed" else base / args.variant
 
 
 def mean_loss(flow, theta, x, batch_size: int) -> float:
@@ -142,8 +166,9 @@ def train(args) -> None:
         "batch_size": args.batch_size,
         "learning_rate": args.learning_rate,
         "epochs": args.epochs,
+        "noise": args.noise,
     }
-    data = training_data(args.root, FEATURES[args.model], args.n_sim, args.workers)
+    data = training_data(args, FEATURES[args.model])
     fit_part, val_part = split(args.n_sim, args.seed)
     theta = torch.from_numpy(data["theta"][:, : parameters_of(args)])
     x = torch.from_numpy(data["x"])
@@ -197,14 +222,12 @@ def evaluate(args) -> None:
     configure_torch(args.threads)
     size = parameters_of(args)
     names, low, high = NAMES[:size], LOW[:size], HIGH[:size]
-    raw, summary = (
-        test_data(args.root, features, args.scenes, args.workers) for features in ("raw", "summary")
-    )
+    raw, summary = (test_data(args, features) for features in ("raw", "summary"))
     theta, counts = raw["theta"][:, :size], raw["counts"]
     if not np.array_equal(raw["theta"], summary["theta"]):
         raise RuntimeError("raw and summary test scenes are not paired")
     inputs = {"raw": raw["x"], "summary": summary["x"]}
-    reference = reference_data(args.root, raw, args.scenes, args.workers)
+    reference = reference_data(args, raw)
 
     def score(flow, x):
         return score_posterior(
@@ -230,17 +253,29 @@ def evaluate(args) -> None:
         prior = BoxUniform(torch.tensor(LOW), torch.tensor(HIGH))
         old = load_posterior_flattened(OLD_CHECKPOINT, prior).potential_fn.posterior_estimator
         columns["existing_checkpoint"] = [score(old.to(args.device).eval(), inputs["summary"])]
+    if args.noise > 0 and args.variant == "with_speed":
+        # How the networks trained without noise do on noisy walks: must they be retrained?
+        for model, features in FEATURES.items():
+            folders = [
+                f for f in sorted(args.root.glob(f"{model}_seed*")) if (f / "model.pt").exists()
+            ]
+            if folders:
+                flows = [
+                    load_flow(f, inputs[features].shape[1], size, args.device) for f in folders
+                ]
+                columns[f"{model}_without_noise"] = [
+                    score(flow, inputs[features]) for flow in flows
+                ]
 
     rng = np.random.default_rng(0)
     groups = {"single (1)": counts == 1, "multi (2-5)": counts >= 2, "all": counts > 0}
     groups.update({str(c): counts == c for c in range(2, MAX_TARGETS + 1)})
-    output = args.report or Path(
-        "data/gnn_comparison.json"
-        if args.variant == "with_speed"
-        else f"data/gnn_comparison_{args.variant}.json"
-    )
+    name = "gnn_comparison" + (f"_noise{args.noise:g}" if args.noise > 0 else "")
+    name += "" if args.variant == "with_speed" else f"_{args.variant}"
+    output = args.report or Path(f"data/{name}.json")
     report = {
         "variant": args.variant,
+        "noise": args.noise,
         "scenes_per_count": args.scenes,
         "draws": DRAWS,
         "test_seed": TEST_SEED,
@@ -326,6 +361,12 @@ def main() -> None:
         choices=tuple(VARIANTS),
         default="with_speed",
         help="without_speed leaves s out of the inferred parameters (same walks, same scenes)",
+    )
+    parser.add_argument(
+        "--noise",
+        type=float,
+        default=0.01,
+        help="position noise relative to the speed of the walker; 0 for noise-free walks",
     )
     parser.add_argument("--scenes", type=int, default=1000, help="test scenes per target count")
     parser.add_argument("--density", choices=("nsf", "maf"), default="nsf")
