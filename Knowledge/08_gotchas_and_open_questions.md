@@ -1,6 +1,18 @@
 # 08 Gotchas and open questions
 
-> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-12-01.
+
+## Decisions put to the user on 2026-11-30, not answered yet
+
+1. **Fading attraction.** Should the turning bias fade where the gradient is weak (suggested: half strength at 2 decay lengths)? See
+   "attracted at any distance" below.
+2. **Speed near targets.** Constant speed (suggested for now) or a slow-down near targets?
+3. **Edge features.** Test the cell graph without the distance, or without the direction, of the targets?
+4. **Second seed without `s`** for the scene comparison (about 2 hours), to put an error bar on its share of `target_L`.
+5. **Noise level.** Is 1 % of a step right? Real localisation error is probably 5–15 % of a step, and it does not scale with the speed.
+
+If 1 or 2 is chosen: add it to the simulator as an option that is off by default (walks unchanged when off), then retrain everything.
+Start no training before the user answers.
 
 ## Bugs fixed on 2026-11-29, and what they invalidate
 
@@ -52,7 +64,8 @@ returns to measured tracks.
    low. Taking them over the shared frames would roughly double the pairs (11 → 24 with the old labels in the first recording).
 4. **Turns per window.** Every window is mapped to 50 time units with one turn per unit. If the cells turn less often, posteriors are
    too narrow. Estimate the turning rate from the tracks.
-5. **Noise.** The simulator has none. Localisation error is of the order of a 0.8 µm pixel.
+5. **Noise.** The walk itself has none. The recorded positions get Gaussian noise of 1 % of a step by default, relative to each cell's
+   speed (`10`). Real localisation error is of the order of a 0.8 µm pixel, and absolute (decision 5 above).
 6. **Placement radius.** 80 µm came from mislabelled tracks.
 7. **Defaults differ.** `simulate_codling_walk` defaults to `lambda_ = 0.5`, `legacy` turning and the `legacy` length parameter. The trained
    models use 1.0, `wrapped` and `physical_length`. Set them explicitly.
@@ -90,14 +103,17 @@ same way (to within 0.01) whether the gradient is 5e-26 (`L = 1`) or 2.5e-5 (`L 
 - This rule is also why one target's turns say nothing about `L` (`09`). With a response `w = g / (g + g_half)` (half at 1–3 L) the floor of `L` with one target
   falls from 22.8 to 19–20, the floor of `d_tau` rises from 0.0466 to 0.051–0.055, and `kappa` is unchanged.
 - Options: (a) a response that fades with the gradient (simulator change, everything retrained), (b) keep only scenes whose start is within a few
-  decay lengths of a target, (c) leave it. The user has not decided. The fix of the underflow bug above keeps the attraction alive at extreme distances, so
+  decay lengths of a target, (c) leave it. The user has not decided (decision 1 above). The fix of the underflow bug above keeps the attraction alive at extreme distances, so
   it goes the wrong way physically; it matters only for `direct` mode.
 
 ## Traps
 
 - **Suspending the laptop kills GPU runs** (Xid 31 on wake, then CUDA is unavailable). `sudo rmmod nvidia_uvm && sudo modprobe nvidia_uvm`
   usually restores it without a reboot (not tried here). CPU jobs just pause.
-- **sbi's `train()` keeps no checkpoints.** `train_gnn_comparison.py` has its own resumable loop.
+- **sbi's `train()` keeps no checkpoints.** `train_gnn_comparison.py` and `train_cell_graph.py` use the resumable loop of `resumable.py`.
+- **Do not run heavy jobs next to a training run.** On this laptop a parallel job slowed training about six-fold (2026-11-29).
+- **Caches are named by size only** (`artifacts/*/cache`). If the scene generator changes, delete the floor caches with the test sets (`05`).
+- **Do not make `s` an output of a scene network next to the other parameters.** The scene GNN then learned nothing about `target_L` (`10`).
 - **Custom embeddings** need `z_score_x="none"` if they use flags or raw coordinates. Do not pass `z_score_y`.
 - **Unbiased bounds are not floors for posterior means.** Use `09`.
 - **`.vscode/launch.json`** runs `myNPE.py -s NN/` from the workspace folder, so output may land in `../NN` (not tested).

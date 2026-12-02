@@ -28,7 +28,8 @@ Paths in the commands below are relative to the `code` directory:
 - `manuscript/`: methods, information limits and results. Its numbers come from the result files
   through `manuscript/make_tables.py`.
 - `Knowledge/`: working notes by AI agents. Read `Knowledge/README.md` first.
-- `artifacts/`: training caches and checkpoints of the graph networks. Ignored by Git.
+- `artifacts/`: networks trained by the comparison and cell-graph scripts, with their data caches
+  and logs. Ignored by Git.
 - `experimental_data/`: raw ND2 files and experimental-derived CSVs. This
   directory is ignored by Git, as are generated plots and model weight files.
   Create it with `mkdir -p experimental_data` in a fresh checkout; ignored
@@ -227,7 +228,7 @@ trainer, which covers one target and avoids all three, is recommended.
 
 ## Multi-target model
 
-`train_multitarget_model.py` trains a separate flattened MAF over the same
+`train_multitarget_model.py` trains a separate flattened flow (NSF by default) over the same
 four parameters: `kappa`, `d_tau`, physical length `target_L`, and
 speed `s`. Each simulation has one NK cell initially at the origin and a
 balanced count of 1–5 stationary targets. Their positions are sampled
@@ -350,48 +351,53 @@ information about it, but the speed does, because walkers slow down near targets
 default slow-down is below 0.01% at one decay length, so in practice nothing shows. In
 noise-free simulations it does. `python information_limits.py speed` quantifies both, and
 what a stronger slow-down (`slow_down_radius`) would change. `speed_artifact.py` shows that a
-small network can exploit it on noise-free walks and gets nothing from noisy ones. Until
-noise is added to the walks, do not read a low error of `target_L` as knowledge about cells.
+small network can exploit it on noise-free walks and gets nothing from noisy ones. This is
+why the training scripts add 1% position noise by default. Do not read a low error of
+`target_L` on noise-free walks as knowledge about cells.
 
 With a single target the posterior of `target_L` given the turns should equal the prior.
 With three or more targets its Fisher information diverges, and only the exact floor is
 meaningful. See `manuscript/methodology.tex`.
 
-## Graph embedding
+## Graph networks
 
-`gnn_model.py` is a graph network over the NK steps and the targets that can replace
-the 57 summary statistics as the input of the posterior network. To train both and
-compare them on the same scenes, together with the exact floor:
+There are two graph networks. `Knowledge/10_gnn_and_sbi_investigation.md` compares them.
+
+- The **scene GNN** (`gnn_model.py`) is a graph network over the steps of one NK walk and
+  the targets. It replaces the 57 summary statistics as the input of an sbi flow.
+- The **cell graph** (`cell_graph.py`, below) has the cells as nodes, for scenes with
+  several NK cells and targets.
+
+To train the scene GNN and the summary network and compare them on the same scenes,
+together with the exact floor:
 
 ```bash
 ./run_gnn_comparison.sh 1 2           # seeds; several hours on a CPU
 ```
 
 Training saves its state after every epoch, so the script can be interrupted and
-started again at any time. Results without noise are in `data/gnn_comparison.json`.
-
-Test scenes are drawn exactly as the training walks, with another seed.
-
-Set `VARIANT=without_speed` to train the same two networks without inferring `s`, whose
-precision dominates the training loss. Results go to `data/gnn_comparison_noise0.01.json`
-and, without `s`, to `data/gnn_comparison_noise0.01_without_speed.json`.
+started again at any time. Test scenes are drawn exactly as the training walks, with
+another seed.
 
 Walks are recorded with Gaussian position noise, 1% of the distance covered per time unit
-(`--noise`, or `NOISE` for the scripts). `NOISE=0` gives noise-free walks, whose positions
-reveal `target_L` through tiny speed differences (`speed_artifact.py`).
+(`--noise`, or `NOISE` for the scripts), and the results go to
+`data/gnn_comparison_noise0.01.json`. `NOISE=0` gives noise-free walks
+(`data/gnn_comparison.json`), whose positions reveal `target_L` through tiny speed
+differences (`speed_artifact.py`). `VARIANT=without_speed` trains the same two networks
+without inferring `s` (`data/gnn_comparison_noise0.01_without_speed.json`).
 
-With 1% noise (two seeds) the graph embedding equals the summaries for `kappa` and
-`d_tau`, and learns nothing about `target_L` while `s` is among the inferred parameters.
-Without `s` (`VARIANT=without_speed`, one seed) it equals the summaries for all three. With
-one NK cell it is not worth its longer training: 95 minutes against 11. See
-`manuscript/methodology.tex`.
+With 1% noise (two seeds) the scene GNN equals the summaries for `kappa` and `d_tau`, and
+learns nothing about `target_L` while `s` is among the inferred parameters. Without `s`
+(one seed) it equals the summaries for all three. With one NK cell it is not worth its
+longer training: 95 minutes against 11. See `manuscript/methodology.tex`.
 
 ### Inferred against true
 
 ```bash
-python plot_inferred_vs_true.py                # noise-free networks: summaries and graph network
+python plot_inferred_vs_true.py                # noise-free networks: summaries and scene GNN
 python plot_inferred_vs_true.py --noise 0.01   # networks trained and tested with position noise
-python plot_inferred_vs_true.py --cells        # cell graph
+python plot_inferred_vs_true.py --noise 0.01 --variant without_speed   # the same without s
+python plot_inferred_vs_true.py --cells [--noise 0.01]                 # cell graph
 ```
 
 Each panel shows the posterior mean against the true value of the test scenes, next to the
@@ -402,15 +408,17 @@ ignores.
 
 In `cell_scene.py` every NK cell has its own `kappa`, `d_tau` and speed, and every target its
 own decay length (`"L"` in a target's entry overrides `target_L`). `cell_graph.py` is a network
-on the graph of cells, with the parameters as node outputs, so it handles any number of
-cells and pools the tracks of all NK cells to learn about each target:
+on the graph of cells, with the parameters as node outputs, so the number of cells can vary
+(it is trained and tested on 1-6 NK cells and 1-5 targets). It pools the tracks of all NK cells
+to learn about each target:
 
 ```bash
 ./run_cell_graph.sh 1 2               # seeds; a few hours on a CPU
 ```
 
-Results, with the exact floor, are written to `data/cell_graph.json`. The test scenes come
-from the generator of the training scenes, with another seed.
+Results, with the exact floor, are written to `data/cell_graph_noise0.01.json`
+(`data/cell_graph.json` with `NOISE=0`). The test scenes come from the generator of the
+training scenes, with another seed.
 
 ## Tests and evaluation
 

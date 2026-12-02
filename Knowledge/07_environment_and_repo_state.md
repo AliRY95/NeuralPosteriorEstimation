@@ -1,6 +1,6 @@
 # 07 Environment and repository state
 
-> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-12-01.
 
 ## Workspace layout (the folder that contains the repository)
 
@@ -41,9 +41,11 @@ Activate with `source ../myEnv/bin/activate`.
 
 ## Repository (`code/`)
 
-- Remote `origin` on GitHub. Working branch: `Refactor`, which tracks `origin/Refactor`. Do not push to `main`.
-- Not in the repository (git-ignored): `experimental_data/`, `artifacts/`, `sbi-logs/`, `*.pt` checkpoints, `data/*.csv`,
-  `plot/*` except `.gitkeep`. Deleting them cannot be undone with git.
+- Remote `origin` on GitHub. Working branch: `Refactor`, which tracks `origin/Refactor`. Push only `Refactor`, never `main` or
+  `develop`, and never force-push.
+- Not in the repository (git-ignored): `experimental_data/`, `artifacts/` (the trained comparison networks, `05`), `sbi-logs/`, `*.pt`
+  checkpoints, `data/*.csv`, `plot/*` except `.gitkeep`. Deleting them cannot be undone with git.
+- On 2026-12-01 all work was committed and pushed to `Refactor`, and nothing was running.
 
 ## Lint and formatting
 

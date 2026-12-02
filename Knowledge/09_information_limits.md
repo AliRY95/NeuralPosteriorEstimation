@@ -1,6 +1,6 @@
 # 09 Information limits
 
-> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-12-01.
 > Derivations: [methodology.tex](../manuscript/methodology.tex). Code: `information_limits.py`. Results: `data/information_limits.json`.
 
 ## Question
@@ -44,14 +44,15 @@ The `kappa` bound shares no code with the exact posterior, and the `d_tau` bound
 
 - **Use two measures.** Excess over the floor (RMSE) hides failure where the floor is near the prior. The learned share
   (reduction in variance achieved / reduction allowed by the floor) hides the remaining error where the prior is wide. Report both.
-- **50 samples, summary network:** excess 19 / 7 / 5 % and learned share 90 / 73 / 38 % for `kappa` / `d_tau` / `target_L` (2–5 targets).
-  A perfect network would gain at most 16 / 6 / 5 % in RMSE. The floor sees turns between samples, so some of it is unreachable.
+- **50 samples, summary network:** excess 19 / 7 / 5 % and learned share 90 / 73 / 38 % for `kappa` / `d_tau` / `target_L` (2–5 targets),
+  noise-free. With 1 % position noise (two seeds): 20 / 7 / 5 % and 90 / 73 / 39 %. A perfect network would gain at most 16 / 6 / 5 % in RMSE.
+  The floor sees turns between samples, so some of it is unreachable.
 - **400 samples:** the existing checkpoint is 31 / 27 / 18 % above the floor. Its learned shares are 98 / 90 / about 47 %, so `target_L`
   has the most left to learn. Floor and network were measured on different scenes.
 - **Longer walks matter most:** eight times the turns lowers the floors of `kappa` and `d_tau` by factors of 2.5 and 2.1.
 - **The turns of one target say nothing about `target_L`.** The speed does, see below.
 - **Longer walks are the main lever** for `kappa` and `d_tau`: see `python information_limits.py --steps 50 100 200 400`.
-- All of this is for noise-free walks.
+- The floors are computed from noise-free turns. Noise makes the turns less precise, so for the noisy walks of `10` they are lower bounds.
 
 ## The speed (`python information_limits.py speed`, `data/speed_information.json`)
 
@@ -73,7 +74,7 @@ RMSE of `target_L` from turns and speeds (400 scenes per group, full path known,
   by 1e4: RMSE of `target_L` for one target 6.8 against 23.1 for guessing the prior mean (2000 noise-free test walks). Position noise of 1e-4 units
   gives 18.7, 1e-3 gives 22.4, more gives nothing (`data/speed_artifact.json`). A step is at most 3 units.
 - None of the other networks sees the steps on that scale, and none uses it (their error in `target_L` with one target equals the prior SD).
-- This is an artefact of noise-free simulation and not biology. Because of it, the noise-free test sets are no test of `target_L` for any
-  network that resolves such differences. Adding measurement noise to training and test walks removes it, and raises the floors of `kappa` and `d_tau`.
+- This is an artefact of noise-free simulation and not biology. Because of it, noise-free test sets are no test of `target_L` for any
+  network that resolves such differences. That is why the training and test walks of `10` carry 1 % position noise, which removes it.
 - A stopping radius of 0.1 or more would make `target_L` visible at realistic noise. Whether NK cells slow down that much is a biological question.
 - For `kappa` and `d_tau` no speed information exists, so nothing here helps them. Only more turns do.

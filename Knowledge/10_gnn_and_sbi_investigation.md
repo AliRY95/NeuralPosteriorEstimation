@@ -1,13 +1,47 @@
 # 10 Graph networks for this problem
 
-> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-30.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-12-01.
+
+## The two graph networks (2026-12-01)
+
+Both are graph neural networks, and both get the same features (`walk_features` in `gnn_model.py`): for every inner recorded point of an NK
+walk, the step lengths and the turn, and for every target its distance and its bearing relative to the incoming and outgoing heading.
+"GNN" alone is ambiguous. In the rest of this note, "graph" and "graph embedding" (the manuscript's word) mean the scene GNN.
+
+| | scene GNN (`gnn_model.py`) | cell graph (`cell_graph.py`) |
+|---|---|---|
+| scene | 1 NK cell at the centre of a disk of 1–5 targets | 1–6 NK cells and 1–5 targets, anywhere in the disk |
+| unknowns | one `kappa`, one `d_tau` and one `target_L` shared by all targets (`s` optional) | `kappa`, `d_tau` per NK cell, `L` per target; `s` is measured |
+| nodes | the 48 inner recorded points of the walk | the cells: an NK cell keeps its 48 points, a target has a state |
+| messages | targets → points, and along the walk | the same, plus points → targets (all tracks added up), two rounds |
+| output | 64 learned numbers, plus the longest step and its log → NSF flow (sbi) → joint posterior | a histogram of 32 bins per parameter and cell, no sbi |
+| correlations between parameters | represented | not represented (for example between the lengths of two targets) |
+| training | 200,000 walks, 60 epochs, about 95 minutes | 40,000 scenes (about 140,000 tracks), 25 epochs, about 48 minutes |
+| trainable parameters | 241,529 without `s`, of which 128,037 in the embedding | 223,400 |
+
+With 1 % position noise (RMSE, excess over the floor, learned share):
+
+| | kappa | d_tau | target_L, 2–5 targets |
+|---|---|---|---|
+| summaries, one NK cell (2 seeds) | 0.450 (+20 %, 90 %) | 0.0505 (+7 %, 73 %) | 22.1 (+5 %, 39 %) |
+| scene GNN with `s` (2 seeds) | 0.451 (+20 %, 90 %) | 0.0506 (+7 %, 72 %) | 22.8 (+8 %, −3 %) |
+| scene GNN without `s` (1 seed) | 0.449 (+19 %, 90 %) | 0.0500 (+6 %, 77 %) | 22.2 (+5 %, 35 %) |
+| cell graph, all scenes (2 seeds) | 0.440 (+16 %, 92 %) | 0.0495 (+6 %, 76 %) | 21.2 (+6 %, 60 %) |
+
+- **One NK cell:** use the summaries. The scene GNN without `s` is as accurate and takes nine times as long to train.
+- **Several cells:** use the cell graph. Only it pools NK cells: with several targets its error of `L` falls from 22.1 with one NK cell
+  (floor 21.7, learned share 48 %) to 19.6 with six (floor 17.7, 65 %).
+- The cell-graph row is not a ranking. Its scenes differ (own `L` per target, NK cells start anywhere, several NK cells), and so do its test
+  scenes and floors. Which difference explains its larger share of `L` has not been tested.
+- The cell graph is trained and tested on 1–6 NK cells and 1–5 targets. The code runs on more (checked with 8 and 7), but its accuracy there
+  is unknown.
 
 ## sbi and graph networks
 
 sbi 0.25 has no graph code, and no graph library is installed. Neither is needed: `posterior_nn(..., embedding_net=...)` takes any
 `nn.Module`, trained together with the flow. Pass `z_score_x="none"` for an embedding that needs raw coordinates or 0/1 flags.
 
-## What is implemented (`gnn_model.py`)
+## Scene GNN (`gnn_model.py`)
 
 The NK–target graph unrolled in time. Parameters are outputs, never inputs.
 
@@ -24,7 +58,7 @@ The NK–target graph unrolled in time. Parameters are outputs, never inputs.
 Normalising the output was essential: in a test of 1500 updates `kappa` was not learned without it (RMSE 0.87, as if guessing) and was
 with it (0.49). Dividing lengths by the longest step follows from the scaling of the problem; a short test of it was inconclusive.
 
-## Cells as nodes (`cell_graph.py`, the user's idea)
+## Cell graph (`cell_graph.py`, the user's idea)
 
 Nodes = cells. Every parameter belongs to one kind of cell: `kappa`, `d_tau` and `s` to NK cells, `L` to targets.
 
@@ -42,11 +76,11 @@ Nodes = cells. Every parameter belongs to one kind of cell: `kappa`, `d_tau` and
 Simulator: `cell_scene.py` (1–6 NK cells, 1–5 targets, each cell with its own parameters, `s >= 0.3`). Each target can have its own `L` in
 `simulator_trajectory.py`. The direction is then weighted by `K1(r/L)/L`.
 
-Exact floor (`exact_cell_posterior`), walks of 50 samples: pooling NK cells pays. With 2 or 3 targets the error of `L` falls from about 21.4
-(one NK cell) to 18.2 and 17.5 (six), against a prior SD of 22.8. With one target the turns contain nothing about `L`, however many NK cells there
-are. These floors use the turns only (`09`).
+Exact floor (`exact_cell_posterior`), walks of 50 samples: pooling NK cells pays. With 2–5 targets the floor of `L` falls from 21.7 (one NK cell)
+to 17.7 (six), against a prior SD of 22.8. With one target the turns contain nothing about `L`, however many NK cells there are. These floors use
+the turns only (`09`).
 
-## Result: graph embedding against summaries (one seed, 5000 test scenes)
+## Result: scene GNN against summaries, noise-free (one seed, 5000 test scenes)
 
 Same walks, split, flow (NSF), batch size and schedule; only the encoding differs. Test scenes come from the training generator with another
 seed. Checked: no shared walk, equal counts, and every parameter and summary has the same distribution (smallest KS p = 0.09).
@@ -82,7 +116,7 @@ Check before relying on this: `data/gnn_comparison.json` has `model_seeds`.
 |---|---|---|---|
 | network / floor (RMSE) | 0.436 / 0.379 | 0.0493 / 0.0466 | 21.2 / 20.0 |
 | prior mean guess | 0.868 | 0.0578 | 22.8 |
-| learned share | 92 % | 78 % | 60 % |
+| learned share | 92 % | 77 % | 60 % |
 | coverage of 90 % intervals | 89 % | 90 % | 90 % |
 
 - The two seeds agree to better than 1 %.
@@ -94,15 +128,16 @@ Check before relying on this: `data/gnn_comparison.json` has `model_seeds`.
 
 Training and test walks get Gaussian noise of 1 % of the distance covered per time unit (`position_noise = 0.01`, relative to each walker's `s`) on
 every recorded coordinate, because noise-free walks reveal `target_L` (`09`). The noise has its own random stream: at every noise level the walk is
-the same and the noise is the same up to its size. Default `--noise 0.01` in `train_gnn_comparison.py`, `train_cell_graph.py` and `train_multitarget_model.py`;
-`--noise 0` gives noise-free walks. Real localisation noise is probably 5–15 % of a step and absolute, not relative: **not settled**.
+the same and the noise is the same up to its size. Default `--noise 0.01` in `train_gnn_comparison.py` and `train_cell_graph.py` (`--noise 0` gives
+noise-free walks), and `--position-noise 0.01` in `train_multitarget_model.py`. Real localisation noise is probably 5–15 % of a step and absolute, not
+relative: **not settled** (`08`).
 
 - 0.1 % is already enough to remove the artefact: a small network with noise-free training finds `L` from one target at 6.8, at 0.1 % noise 22.7, guessing 22.9.
 - **Networks trained without noise must be retrained.** On walks with 1 % noise (seed 1, 1000 scenes): the GNN's `kappa` error rises from 0.461 to 0.547, its `s`
   intervals contain the truth in 0 % of cases, the log probability falls from 4.0 to −41. The summary network: 0.447 to 0.462, `s` coverage 4 %, −18.
 - Noise-free and noisy networks, caches and reports are kept in separate folders (`artifacts/gnn_comparison/noise_0.01/`, `data/*_noise0.01*.json`).
 
-### Result: graph embedding against summaries, 1 % noise (two seeds, 5000 test scenes)
+### Result: scene GNN against summaries, 1 % noise (two seeds, 5000 test scenes)
 
 | | kappa | d_tau | target_L, 2–5 targets | s |
 |---|---|---|---|---|
@@ -156,7 +191,8 @@ the same and the noise is the same up to its size. Default `--noise 0.01` in `tr
 - Coverage of 90 % intervals, all scenes: graph 90 / 88 / 90 %, summaries 89 / 89 / 90 % (`kappa`, `d_tau`, `target_L`). One seed, so the spread between training
   runs is unknown here. Files: `data/gnn_comparison_noise0.01_without_speed.json`.
 
-### Nothing is running (2026-11-30)
+### State (2026-12-01)
 
-All planned runs are done (frozen code in `artifacts/*/code_snapshot_noise`). Possible next runs, none started: a second seed without `s`, more training simulations
-(the networks without `s` overfit), an ablation of the edge features, and the changes to the model that the user is considering (`08`). Ask before starting any.
+All runs are done and nothing is running. The frozen code copies of the November runs have been deleted; the trained networks are listed in `05`.
+Possible next runs, none started: a second seed without `s`, more training simulations (the networks without `s` overfit), an ablation of the edge
+features, and the changes to the model that the user is considering (`08`). Ask before starting any.

@@ -1,9 +1,11 @@
 # 06 Results
 
-> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
-> Limits are in `09`, the graph network in `10`.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-12-01.
+> Limits are in `09`. The networks trained with position noise (summaries, scene GNN, cell graph) are in `10`, and the current
+> state is in `01`.
 
-RMSE of the posterior mean on 500 simulated scenes, with coverage of nominal 90 % intervals. Prior SD: 0.866, 0.0577, 22.8, 0.863.
+Accuracy of the checkpoints in `NN/`, all trained on noise-free walks before 2026-11-29. RMSE of the posterior mean on 500 simulated
+scenes, with coverage of nominal 90 % intervals. Prior SD: 0.866, 0.0577, 22.8, 0.863.
 
 | checkpoint | kappa | d_tau | target_L | s | coverage in % (kappa / d_tau / target_L / s) |
 |---|---|---|---|---|---|

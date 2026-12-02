@@ -1,6 +1,6 @@
 # 02 Model, parameters and observation encodings
 
-> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-12-01.
 
 ## 1. Chemoattractant field (`simulator_trajectory.py`)
 
@@ -53,6 +53,7 @@ Two consequences:
 | model (checkpoint family) | theta | prior box | prior SD |
 |---|---|---|---|
 | multi-target (`NN/multitarget*`) and experimental (`NN/experimental_final`) | kappa, d_tau, target_L, s | [1,4], [0.1,0.3], [1,80], [0.01,3] | 0.866, 0.0577, 22.8, 0.863 |
+| cell graph (`cell_scene.py`): each NK cell / each target | kappa, d_tau, s / L | [1,4], [0.1,0.3], [0.3,3] / [1,80] | 0.866, 0.0577, 0.779 / 22.8 |
 | older single-target cancer (`NN/cancer`) | kappa, d_tau, target_L | [1,4], [0.1,0.3], [4,8] (legacy) | — |
 | older experimental (`NN/experimental`, `NN/experimental_direct`) | same 4 | `s` up to 0.5, `target_L` [4,8] or [1,80] | — |
 | linear field (`myNPE.py`, `NN/posterior_trans`) | kappa, d_tau | [1,8], [0.01,0.15] | — |
@@ -64,11 +65,22 @@ Other simulator settings in the trained configs: `T_max = 49` for 50 samples at 
 `T_max = 50` (experimental), `T_max = 399` (`multitarget_summary_400`). The NK starts at the origin with a
 uniform random heading. The experimental model starts at `(-d, 0)` with heading 0 (`theta_init = 0`).
 
-## 4. Multi-target scenes (`simulate_scene`)
+## 4. Scenes
+
+**One NK cell (`multitarget_model.simulate_scene`).**
 
 - 1–5 targets, placed uniformly by area in a disk of `radius = 80` around the NK start.
   This radius is the "80 µm" in the readme.
 - The radius is used directly as simulator distance. It is not converted from µm. It came from mislabelled tracks (`08`).
+- All targets share one `target_L`.
+
+**Several cells (`cell_scene.py`, for the cell graph).**
+
+- 1–6 NK cells and 1–5 targets, all placed uniformly in a disk of radius 80, so the NK cells do not start at its centre. Every
+  combination of counts is equally frequent.
+- Every NK cell has its own `kappa`, `d_tau` and `s`, every target its own `L` (`"L"` in a target's entry). The preferred direction
+  then weights each target by `K1(r/L)/L`. The NK cells walk independently of each other.
+- Position noise is relative to each NK cell's own `s`.
 
 ## 5. Observation encodings (`multitarget_model.py`)
 

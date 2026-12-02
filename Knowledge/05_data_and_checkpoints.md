@@ -1,6 +1,6 @@
 # 05 Data and checkpoints
 
-> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-11-29.
+> Agent note: may be wrong or outdated; check the source and edit freely. Last checked: 2026-12-01.
 
 ## Experimental data (`experimental_data/`, git-ignored)
 
@@ -27,6 +27,22 @@ Weights (`*.pt`) are git-ignored; the `.json` twin has the settings. All were tr
 | `experimental_final`, `experimental`, `experimental_direct` | 150 (50 × x, y, t) | MAF | known initial heading, unwrapped turns, trained without the t = 0 sample | retrain (`08`) |
 | `cancer` | 1200 | MAF | one random seed reused for every simulation | **invalid** |
 | `posterior_trans` | transformer, 100 samples | MAF | two parameters, the prior of the linear field | field not recorded; not for cancer-field data |
+
+## Networks of the comparisons (`artifacts/`, git-ignored)
+
+Trained by `train_gnn_comparison.py` and `train_cell_graph.py` (`10`). They cannot be recovered from git.
+
+| folder | networks |
+|---|---|
+| `artifacts/gnn_comparison/` | noise-free: scene GNN (seed 1) and summaries (seeds 1, 2) |
+| `artifacts/gnn_comparison/noise_0.01/` | 1 % noise, with `s`: scene GNN and summaries, seeds 1 and 2 |
+| `artifacts/gnn_comparison/noise_0.01/without_speed/` | 1 % noise, without `s`: both, seed 1 |
+| `artifacts/cell_graph/`, `artifacts/cell_graph/noise_0.01/` | cell graph, noise-free and 1 % noise, seeds 1 and 2 |
+
+- Every `*seed*` folder has `model.pt` (best weights), `state.pt` (for resuming) and `result.json` (settings, best epoch, training time).
+- `cache/` holds the simulated training and test sets and the exact floors of the test scenes (`reference_*.npz`, `floor_*.npz`). They are
+  named by size only: if the scene generator changes, delete the floor caches together with the test sets, or new scenes are scored against old floors.
+- `predictions/` holds the posterior means and 90 % intervals behind the figures. Run logs are `artifacts/*/*.log`.
 
 ## Result files (tracked)
 

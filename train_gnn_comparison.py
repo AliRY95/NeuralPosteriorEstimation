@@ -49,7 +49,6 @@ SIM = {"radius": 80.0, "target_L_mode": "physical_length", "turn_bias_mode": "wr
 TRAIN_SEED = 123
 TEST_SEED = 3_000_999
 DRAWS = 1000
-PRIOR_SD = (HIGH - LOW) / np.sqrt(12.0)
 OLD_CHECKPOINT = Path("NN/multitarget_summary/posterior_flat_multi_target_cancer.pt")
 
 
